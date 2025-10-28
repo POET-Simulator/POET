@@ -6,15 +6,7 @@ FetchContent_Declare(
   GIT_TAG v2.4.2
 )
 
-FetchContent_Declare(
-  highfive
-  QUIET
-  GIT_REPOSITORY https://github.com/highfive-devs/highfive.git
-  GIT_TAG v3.0.0
-)
-
 FetchContent_MakeAvailable(cli11)
-FetchContent_MakeAvailable(highfive)
 
 add_library(POETLib
   Init/InitialList.cpp 
