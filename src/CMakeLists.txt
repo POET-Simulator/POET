@@ -28,7 +28,7 @@ target_include_directories(POETLib PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(
   POETLib 
   PUBLIC RRuntime
-  PUBLIC IPhreeqcPOET
+  PUBLIC litephreeqc
   PUBLIC tug
   PUBLIC MPI::MPI_C
 )

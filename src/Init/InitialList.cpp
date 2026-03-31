@@ -93,56 +93,39 @@ void InitialList::importList(const Rcpp::List &setup, bool minimal) {
 }
 
 Rcpp::List InitialList::exportList() {
-  Rcpp::List out(static_cast<int>(ExportList::ENUM_SIZE));
+  Rcpp::NumericVector grid_specs(2);
+  grid_specs[0] = this->n_rows;
+  grid_specs[1] = this->n_cols;
+  grid_specs.names() = Rcpp::CharacterVector::create("n_rows", "n_cols");
 
-  out[static_cast<int>(ExportList::GRID_DIM)] = this->dim;
-  out[static_cast<int>(ExportList::GRID_SPECS)] =
-      Rcpp::NumericVector::create(this->n_rows, this->n_cols);
-  out[static_cast<int>(ExportList::GRID_SPATIAL)] =
-      Rcpp::NumericVector::create(this->s_y, this->s_x);
-  out[static_cast<int>(ExportList::GRID_CONSTANT)] =
-      Rcpp::wrap(this->constant_cells);
-  out[static_cast<int>(ExportList::GRID_POROSITY)] = Rcpp::wrap(this->porosity);
-  out[static_cast<int>(ExportList::GRID_INITIAL)] = this->initial_grid;
+  Rcpp::NumericVector grid_spatial(2);
+  grid_spatial[0] = this->s_y;
+  grid_spatial[1] = this->s_x;
+  grid_spatial.names() = Rcpp::CharacterVector::create("s_y", "s_x");
 
-  out[static_cast<int>(ExportList::DIFFU_TRANSPORT)] =
-      Rcpp::wrap(this->transport_names);
-  out[static_cast<int>(ExportList::DIFFU_BOUNDARIES)] = this->boundaries;
-  out[static_cast<int>(ExportList::DIFFU_INNER_BOUNDARIES)] =
-      this->inner_boundaries;
-  out[static_cast<int>(ExportList::DIFFU_ALPHA_X)] = this->alpha_x;
-  out[static_cast<int>(ExportList::DIFFU_ALPHA_Y)] = this->alpha_y;
-
-  out[static_cast<int>(ExportList::CHEM_DATABASE)] = Rcpp::wrap(this->database);
-  out[static_cast<int>(ExportList::CHEM_PQC_SCRIPT)] =
-      Rcpp::wrap(this->pqc_script);
-  out[static_cast<int>(ExportList::CHEM_PQC_WITH_H0_O0)] =
-      Rcpp::wrap(this->with_h0_o0);
-  out[static_cast<int>(ExportList::CHEM_PQC_WITH_REDOX)] =
-      Rcpp::wrap(this->with_redox);
-  out[static_cast<int>(ExportList::CHEM_FIELD_HEADER)] =
-      Rcpp::wrap(this->field_header);
-  out[static_cast<int>(ExportList::CHEM_PQC_IDS)] = Rcpp::wrap(this->pqc_ids);
-  //   out[static_cast<int>(ExportList::CHEM_PQC_SOLUTIONS)] =
-  //       Rcpp::wrap(this->pqc_solutions);
-  //   out[static_cast<int>(ExportList::CHEM_PQC_SOLUTION_PRIMARY)] =
-  //       Rcpp::wrap(this->pqc_solution_primaries);
-  //   out[static_cast<int>(ExportList::CHEM_PQC_EXCHANGER)] =
-  //       Rcpp::wrap(this->pqc_exchanger);
-  //   out[static_cast<int>(ExportList::CHEM_PQC_KINETICS)] =
-  //       Rcpp::wrap(this->pqc_kinetics);
-  //   out[static_cast<int>(ExportList::CHEM_PQC_EQUILIBRIUM)] =
-  //       Rcpp::wrap(this->pqc_equilibrium);
-  //   out[static_cast<int>(ExportList::CHEM_PQC_SURFACE_COMPS)] =
-  //       Rcpp::wrap(this->pqc_surface_comps);
-  //   out[static_cast<int>(ExportList::CHEM_PQC_SURFACE_CHARGES)] =
-  //       Rcpp::wrap(this->pqc_surface_charges);
-  out[static_cast<int>(ExportList::CHEM_DHT_SPECIES)] = this->dht_species;
-  out[static_cast<int>(ExportList::CHEM_INTERP_SPECIES)] =
-      Rcpp::wrap(this->interp_species);
-  out[static_cast<int>(ExportList::CHEM_HOOKS)] = this->chem_hooks;
-  out[static_cast<int>(ExportList::AI_SURROGATE_INPUT_SCRIPT)] =
-      this->ai_surrogate_input_script;
+  Rcpp::List out = Rcpp::List::create(
+    Rcpp::Named("grid_dim")                  = this->dim,
+    Rcpp::Named("grid_specs")                = grid_specs,
+    Rcpp::Named("grid_spatial")              = grid_spatial,
+    Rcpp::Named("grid_constant")             = Rcpp::wrap(this->constant_cells),
+    Rcpp::Named("grid_porosity")             = Rcpp::wrap(this->porosity),
+    Rcpp::Named("grid_initial")              = this->initial_grid,
+    Rcpp::Named("diffu_transport")           = Rcpp::wrap(this->transport_names),
+    Rcpp::Named("diffu_boundaries")          = this->boundaries,
+    Rcpp::Named("diffu_inner_boundaries")    = this->inner_boundaries,
+    Rcpp::Named("diffu_alpha_x")             = this->alpha_x,
+    Rcpp::Named("diffu_alpha_y")             = this->alpha_y,
+    Rcpp::Named("chem_database")             = Rcpp::wrap(this->database),
+    Rcpp::Named("chem_pqc_script")           = Rcpp::wrap(this->pqc_script),
+    Rcpp::Named("chem_with_h0_o0")           = Rcpp::wrap(this->with_h0_o0),
+    Rcpp::Named("chem_with_redox")           = Rcpp::wrap(this->with_redox),
+    Rcpp::Named("chem_pqc_ids")              = Rcpp::wrap(this->pqc_ids),
+    Rcpp::Named("chem_field_header")         = Rcpp::wrap(this->field_header),
+    Rcpp::Named("chem_dht_species")          = this->dht_species,
+    Rcpp::Named("chem_interp_species")       = Rcpp::wrap(this->interp_species),
+    Rcpp::Named("chem_hooks")                = this->chem_hooks,
+    Rcpp::Named("ai_surrogate_input_script") = Rcpp::wrap(this->ai_surrogate_input_script)
+  );
 
   return out;
 }

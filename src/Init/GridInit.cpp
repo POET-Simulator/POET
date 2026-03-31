@@ -13,6 +13,7 @@
 #include <Rcpp/vector/Matrix.h>
 #include <Rcpp/vector/instantiation.h>
 #include <fstream>
+#include <iostream>
 #include <map>
 #include <regex>
 #include <sstream>
@@ -150,16 +151,131 @@ PhreeqcMatrix InitialList::prepareGrid(const Rcpp::List &grid_input) {
   this->with_h0_o0 = with_h0_o0;
   this->with_redox = with_redox;
 
+  using OE = PhreeqcMatrix::OptionalEssentials;
+
   PhreeqcMatrix pqc_mat =
-      PhreeqcMatrix(database, script, with_h0_o0, with_redox);
+      PhreeqcMatrix(database, script, with_h0_o0, with_redox, OE::pH | OE::pe);
+
+  std::cout << "=== PhreeqcMatrix constructed (OptionalEssentials::pH | pe) ===" << std::endl;
+  {
+    const auto all_ids = pqc_mat.getIds();
+    std::cout << "  Cell IDs in matrix: [";
+    for (std::size_t i = 0; i < all_ids.size(); ++i) {
+      std::cout << all_ids[i];
+      if (i + 1 < all_ids.size()) std::cout << ", ";
+    }
+    std::cout << "]" << std::endl;
+
+    const auto sol_names = pqc_mat.getSolutionNames();
+    std::cout << "  Solution names (" << sol_names.size() << "): [";
+    for (std::size_t i = 0; i < sol_names.size(); ++i) {
+      std::cout << sol_names[i];
+      if (i + 1 < sol_names.size()) std::cout << ", ";
+    }
+    std::cout << "]" << std::endl;
+
+    const auto sol_prim = pqc_mat.getSolutionPrimaries();
+    std::cout << "  Solution primaries (" << sol_prim.size() << "): [";
+    for (std::size_t i = 0; i < sol_prim.size(); ++i) {
+      std::cout << sol_prim[i];
+      if (i + 1 < sol_prim.size()) std::cout << ", ";
+    }
+    std::cout << "]" << std::endl;
+
+    const auto kin_names = pqc_mat.getMatrixKinetics();
+    std::cout << "  Kinetics names (" << kin_names.size() << "): [";
+    for (std::size_t i = 0; i < kin_names.size(); ++i) {
+      std::cout << kin_names[i];
+      if (i + 1 < kin_names.size()) std::cout << ", ";
+    }
+    std::cout << "]" << std::endl;
+
+    const auto eq_names = pqc_mat.getMatrixEquilibrium();
+    std::cout << "  Equilibrium names (" << eq_names.size() << "): [";
+    for (std::size_t i = 0; i < eq_names.size(); ++i) {
+      std::cout << eq_names[i];
+      if (i + 1 < eq_names.size()) std::cout << ", ";
+    }
+    std::cout << "]" << std::endl;
+
+    const auto min_names = pqc_mat.getMatrixMinerals();
+    std::cout << "  Mineral names (" << min_names.size() << "): [";
+    for (std::size_t i = 0; i < min_names.size(); ++i) {
+      std::cout << min_names[i];
+      if (i + 1 < min_names.size()) std::cout << ", ";
+    }
+    std::cout << "]" << std::endl;
+
+    const auto out_only = pqc_mat.getMatrixOutOnly();
+    std::cout << "  OutOnly names (" << out_only.size() << "): [";
+    for (std::size_t i = 0; i < out_only.size(); ++i) {
+      std::cout << out_only[i];
+      if (i + 1 < out_only.size()) std::cout << ", ";
+    }
+    std::cout << "]" << std::endl;
+  }
 
   this->transport_names = pqc_mat.getMatrixTransported();
+  std::cout << "  Transported names (" << this->transport_names.size() << "): [";
+  for (std::size_t i = 0; i < this->transport_names.size(); ++i) {
+    std::cout << this->transport_names[i];
+    if (i + 1 < this->transport_names.size()) std::cout << ", ";
+  }
+  std::cout << "]" << std::endl;
 
   Rcpp::Function unique_R("unique");
   Rcpp::Function sort_R("sort");
 
   std::vector<int> unique_ids = Rcpp::as<std::vector<int>>(
       unique_R(Rcpp::IntegerVector(grid_def.begin(), grid_def.end())));
+
+  std::cout << "  Unique grid IDs for subset (" << unique_ids.size() << "): [";
+  for (std::size_t i = 0; i < unique_ids.size(); ++i) {
+    std::cout << unique_ids[i];
+    if (i + 1 < unique_ids.size()) std::cout << ", ";
+  }
+  std::cout << "]" << std::endl;
+
+  {
+    PhreeqcMatrix subset_mat = pqc_mat.subset(unique_ids);
+    const auto sub_ids = subset_mat.getIds();
+    std::cout << "  Subset cell IDs (" << sub_ids.size() << "): [";
+    for (std::size_t i = 0; i < sub_ids.size(); ++i) {
+      std::cout << sub_ids[i];
+      if (i + 1 < sub_ids.size()) std::cout << ", ";
+    }
+    std::cout << "]" << std::endl;
+
+    const auto sub_transported = subset_mat.getMatrixTransported();
+    std::cout << "  Subset transported names (" << sub_transported.size() << "): [";
+    for (std::size_t i = 0; i < sub_transported.size(); ++i) {
+      std::cout << sub_transported[i];
+      if (i + 1 < sub_transported.size()) std::cout << ", ";
+    }
+    std::cout << "]" << std::endl;
+
+    auto exported = subset_mat.get(PhreeqcMatrix::VectorExportType::COLUMN_MAJOR, true);
+    std::cout << "  Subset exported names (" << exported.names.size() << "): [";
+    for (std::size_t i = 0; i < exported.names.size(); ++i) {
+      std::cout << exported.names[i];
+      if (i + 1 < exported.names.size()) std::cout << ", ";
+    }
+    std::cout << "]" << std::endl;
+    const std::size_t ncols = exported.names.size();
+    if (ncols > 0) {
+      const std::size_t nrows = exported.values.size() / ncols;
+      std::cout << "  Subset exported dimensions: " << nrows << " rows x " << ncols << " cols" << std::endl;
+      for (std::size_t r = 0; r < nrows; ++r) {
+        std::cout << "    Row " << r << ": ";
+        for (std::size_t c = 0; c < ncols; ++c) {
+          std::cout << exported.values[r + c * nrows];
+          if (c + 1 < ncols) std::cout << ", ";
+        }
+        std::cout << std::endl;
+      }
+    }
+  }
+  std::cout << "=== End PhreeqcMatrix debug output ===" << std::endl;
 
   this->initial_grid = expandGrid(pqc_mat, unique_ids, grid_def);
 

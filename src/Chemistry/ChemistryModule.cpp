@@ -10,6 +10,7 @@
 #include <cassert>
 #include <cmath>
 #include <cstdint>
+#include <iostream>
 #include <memory>
 #include <mpi.h>
 #include <string>
@@ -117,12 +118,68 @@ poet::ChemistryModule::ChemistryModule(
   this->n_cells = chem_params.total_grid_cells;
 
   if (!is_master) {
+    using OE = PhreeqcMatrix::OptionalEssentials;
     PhreeqcMatrix pqc_mat =
         PhreeqcMatrix(chem_params.database, chem_params.pqc_script,
-                      chem_params.with_h0_o0, chem_params.with_redox);
+                      chem_params.with_h0_o0, chem_params.with_redox,
+                      OE::pH | OE::pe);
+
+    std::cout << "=== ChemistryModule: PhreeqcMatrix constructed (OptionalEssentials::pH | pe) ===" << std::endl;
+    {
+      const auto all_ids = pqc_mat.getIds();
+      std::cout << "  Cell IDs in full matrix (" << all_ids.size() << "): [";
+      for (std::size_t i = 0; i < all_ids.size(); ++i) {
+        std::cout << all_ids[i];
+        if (i + 1 < all_ids.size()) std::cout << ", ";
+      }
+      std::cout << "]" << std::endl;
+
+      const auto trans_names = pqc_mat.getMatrixTransported();
+      std::cout << "  Transported names (" << trans_names.size() << "): [";
+      for (std::size_t i = 0; i < trans_names.size(); ++i) {
+        std::cout << trans_names[i];
+        if (i + 1 < trans_names.size()) std::cout << ", ";
+      }
+      std::cout << "]" << std::endl;
+
+      const auto sol_names = pqc_mat.getSolutionNames();
+      std::cout << "  Solution names (" << sol_names.size() << "): [";
+      for (std::size_t i = 0; i < sol_names.size(); ++i) {
+        std::cout << sol_names[i];
+        if (i + 1 < sol_names.size()) std::cout << ", ";
+      }
+      std::cout << "]" << std::endl;
+    }
+
+    std::cout << "  Subsetting to pqc_ids (" << chem_params.pqc_ids.size() << "): [";
+    for (std::size_t i = 0; i < chem_params.pqc_ids.size(); ++i) {
+      std::cout << chem_params.pqc_ids[i];
+      if (i + 1 < chem_params.pqc_ids.size()) std::cout << ", ";
+    }
+    std::cout << "]" << std::endl;
+
+    PhreeqcMatrix subset_mat = pqc_mat.subset(chem_params.pqc_ids);
+    {
+      const auto sub_ids = subset_mat.getIds();
+      std::cout << "  Subset cell IDs (" << sub_ids.size() << "): [";
+      for (std::size_t i = 0; i < sub_ids.size(); ++i) {
+        std::cout << sub_ids[i];
+        if (i + 1 < sub_ids.size()) std::cout << ", ";
+      }
+      std::cout << "]" << std::endl;
+
+      const auto sub_transported = subset_mat.getMatrixTransported();
+      std::cout << "  Subset transported names (" << sub_transported.size() << "): [";
+      for (std::size_t i = 0; i < sub_transported.size(); ++i) {
+        std::cout << sub_transported[i];
+        if (i + 1 < sub_transported.size()) std::cout << ", ";
+      }
+      std::cout << "]" << std::endl;
+    }
+    std::cout << "=== End ChemistryModule PhreeqcMatrix debug ===" << std::endl;
 
     this->pqc_runner =
-        std::make_unique<PhreeqcRunner>(pqc_mat.subset(chem_params.pqc_ids));
+        std::make_unique<PhreeqcRunner>(subset_mat);
   }
 }
 

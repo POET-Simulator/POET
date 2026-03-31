@@ -43,9 +43,9 @@ static std::vector<TugType> colMajToRowMaj(const Rcpp::NumericVector &vec,
 
     std::vector<TugType> alpha(n_cols * n_rows);
 
-    for (std::uint32_t i = 0; i < n_cols; i++) {
-      for (std::uint32_t j = 0; j < n_rows; j++) {
-        alpha[i * n_rows + j] = vec[j * n_cols + i];
+    for (std::uint32_t j = 0; j < n_rows; j++) {
+      for (std::uint32_t i = 0; i < n_cols; i++) {
+        alpha[j * n_cols + i] = vec[i * n_rows + j];
       }
     }
     return alpha;
