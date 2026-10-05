@@ -4,6 +4,7 @@ add_library(POETLib
   Init/DiffusionInit.cpp
   Init/ChemistryInit.cpp
   Core/SimulationState.cpp
+  Core/SimulationLoop.cpp
   DataStructures/Field.cpp
   Transport/DiffusionModule.cpp
   Chemistry/WorkDispatcher.cpp
