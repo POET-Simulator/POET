@@ -6,6 +6,8 @@ add_library(POETLib
   Core/SimulationState.cpp
   DataStructures/Field.cpp
   Transport/DiffusionModule.cpp
+  Chemistry/WorkDispatcher.cpp
+  Chemistry/ChemistryWorker.cpp
   Chemistry/ChemistryModule.cpp
   Chemistry/MasterFunctions.cpp
   Chemistry/WorkerFunctions.cpp
