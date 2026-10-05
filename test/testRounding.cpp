@@ -1,79 +1,103 @@
-#include <doctest/doctest.h>
+#include <gtest/gtest.h>
 
 #include <Chemistry/SurrogateModels/Rounding.hpp>
 
-TEST_CASE("Rounding") {
+TEST(RoundingTest, ExpPosSigPos) {
   constexpr int signif = 3;
-
   poet::DHT_Rounder rounder;
 
-  SUBCASE("+exp - +sig") {
-    double input = 1.2345;
-    auto rounded = rounder.round(input, signif, false);
-    CHECK_EQ(rounded.sc_notation.significant, 123);
-    CHECK_EQ(rounded.sc_notation.exp, 0);
-  }
+  double input = 1.2345;
+  auto rounded = rounder.round(input, signif, false);
+  EXPECT_EQ(rounded.sc_notation.significant, 123);
+  EXPECT_EQ(rounded.sc_notation.exp, 0);
+}
 
-  SUBCASE("+exp - -sig") {
-    double input = -1.2345;
-    auto rounded = rounder.round(input, signif, false);
-    CHECK_EQ(rounded.sc_notation.significant, -123);
-    CHECK_EQ(rounded.sc_notation.exp, 0);
-  }
+TEST(RoundingTest, ExpPosSigNeg) {
+  constexpr int signif = 3;
+  poet::DHT_Rounder rounder;
 
-  SUBCASE("-exp - +sig") {
-    double input = 1.23456789E-5;
-    auto rounded = rounder.round(input, signif, false);
-    CHECK_EQ(rounded.sc_notation.significant, 123);
-    CHECK_EQ(rounded.sc_notation.exp, -5);
-  }
+  double input = -1.2345;
+  auto rounded = rounder.round(input, signif, false);
+  EXPECT_EQ(rounded.sc_notation.significant, -123);
+  EXPECT_EQ(rounded.sc_notation.exp, 0);
+}
 
-  SUBCASE("-exp - -sig") {
-    double input = -1.23456789E-5;
-    auto rounded = rounder.round(input, signif, false);
-    CHECK_EQ(rounded.sc_notation.significant, -123);
-    CHECK_EQ(rounded.sc_notation.exp, -5);
-  }
+TEST(RoundingTest, ExpNegSigPos) {
+  constexpr int signif = 3;
+  poet::DHT_Rounder rounder;
 
-  SUBCASE("-exp - +sig (exceeding aqueous minimum)") {
-    double input = 1.23456789E-14;
-    auto rounded = rounder.round(input, signif, false);
-    CHECK_EQ(rounded.sc_notation.significant, 0);
-    CHECK_EQ(rounded.sc_notation.exp, 0);
-  }
+  double input = 1.23456789E-5;
+  auto rounded = rounder.round(input, signif, false);
+  EXPECT_EQ(rounded.sc_notation.significant, 123);
+  EXPECT_EQ(rounded.sc_notation.exp, -5);
+}
 
-  SUBCASE("-exp - -sig (exceeding aqueous minimum)") {
-    double input = -1.23456789E-14;
-    auto rounded = rounder.round(input, signif, false);
-    CHECK_EQ(rounded.sc_notation.significant, 0);
-    CHECK_EQ(rounded.sc_notation.exp, 0);
-  }
+TEST(RoundingTest, ExpNegSigNeg) {
+  constexpr int signif = 3;
+  poet::DHT_Rounder rounder;
 
-  SUBCASE("-exp - +sig (diff exceeds aqueous minimum)") {
-    double input = 1.23456789E-13;
-    auto rounded = rounder.round(input, signif, false);
-    CHECK_EQ(rounded.sc_notation.significant, 1);
-    CHECK_EQ(rounded.sc_notation.exp, -13);
-  }
+  double input = -1.23456789E-5;
+  auto rounded = rounder.round(input, signif, false);
+  EXPECT_EQ(rounded.sc_notation.significant, -123);
+  EXPECT_EQ(rounded.sc_notation.exp, -5);
+}
 
-  SUBCASE("-exp - -sig (diff exceeds aqueous minimum)") {
-    double input = -1.23456789E-13;
-    auto rounded = rounder.round(input, signif, false);
-    CHECK_EQ(rounded.sc_notation.significant, -1);
-    CHECK_EQ(rounded.sc_notation.exp, -13);
-  }
+TEST(RoundingTest, ExceedingAqueousMinimumPos) {
+  constexpr int signif = 3;
+  poet::DHT_Rounder rounder;
 
-  SUBCASE("-exp - +sig (diff exceeds aqueous minimum - but H or O)") {
-    double input = 1.23456789E-13;
-    auto rounded = rounder.round(input, signif, true);
-    CHECK_EQ(rounded.sc_notation.significant, 123);
-    CHECK_EQ(rounded.sc_notation.exp, -13);
-  }
+  double input = 1.23456789E-14;
+  auto rounded = rounder.round(input, signif, false);
+  EXPECT_EQ(rounded.sc_notation.significant, 0);
+  EXPECT_EQ(rounded.sc_notation.exp, 0);
+}
 
-  SUBCASE("-exp - -sig (diff exceeds aqueous minimum - but H or O)") {
-    double input = -1.23456789E-13;
-    auto rounded = rounder.round(input, signif, true);
-    CHECK_EQ(rounded.sc_notation.significant, -123);
-    CHECK_EQ(rounded.sc_notation.exp, -13);
-  }
+TEST(RoundingTest, ExceedingAqueousMinimumNeg) {
+  constexpr int signif = 3;
+  poet::DHT_Rounder rounder;
+
+  double input = -1.23456789E-14;
+  auto rounded = rounder.round(input, signif, false);
+  EXPECT_EQ(rounded.sc_notation.significant, 0);
+  EXPECT_EQ(rounded.sc_notation.exp, 0);
+}
+
+TEST(RoundingTest, DiffExceedsAqueousMinimumPos) {
+  constexpr int signif = 3;
+  poet::DHT_Rounder rounder;
+
+  double input = 1.23456789E-13;
+  auto rounded = rounder.round(input, signif, false);
+  EXPECT_EQ(rounded.sc_notation.significant, 1);
+  EXPECT_EQ(rounded.sc_notation.exp, -13);
+}
+
+TEST(RoundingTest, DiffExceedsAqueousMinimumNeg) {
+  constexpr int signif = 3;
+  poet::DHT_Rounder rounder;
+
+  double input = -1.23456789E-13;
+  auto rounded = rounder.round(input, signif, false);
+  EXPECT_EQ(rounded.sc_notation.significant, -1);
+  EXPECT_EQ(rounded.sc_notation.exp, -13);
+}
+
+TEST(RoundingTest, DiffExceedsAqueousMinimumHandO_Pos) {
+  constexpr int signif = 3;
+  poet::DHT_Rounder rounder;
+
+  double input = 1.23456789E-13;
+  auto rounded = rounder.round(input, signif, true);
+  EXPECT_EQ(rounded.sc_notation.significant, 123);
+  EXPECT_EQ(rounded.sc_notation.exp, -13);
+}
+
+TEST(RoundingTest, DiffExceedsAqueousMinimumHandO_Neg) {
+  constexpr int signif = 3;
+  poet::DHT_Rounder rounder;
+
+  double input = -1.23456789E-13;
+  auto rounded = rounder.round(input, signif, true);
+  EXPECT_EQ(rounded.sc_notation.significant, -123);
+  EXPECT_EQ(rounded.sc_notation.exp, -13);
 }

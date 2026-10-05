@@ -1,6 +1,6 @@
 #include <Rcpp.h>
 #include <cstddef>
-#include <doctest/doctest.h>
+#include <gtest/gtest.h>
 #include <vector>
 
 #include <Base/RInsidePOET.hpp>
@@ -8,56 +8,63 @@
 
 #include "testDataStructures.hpp"
 
-TEST_CASE("NamedVector") {
+class NamedVectorTest : public ::testing::Test {
+protected:
+  void SetUp() override {
+    poet::RInsidePOET &R = poet::RInsidePOET::getInstance();
+    R["sourcefile"] = RInside_source_file;
+    R.parseEval("source(sourcefile)");
+  }
+
+  const std::vector<std::string> names{"H", "O", "Ca"};
+  const std::vector<double> values{0.1, 0.2, 0.3};
+};
+
+TEST_F(NamedVectorTest, SexpConversion) {
   poet::RInsidePOET &R = poet::RInsidePOET::getInstance();
-
-  R["sourcefile"] = RInside_source_file;
-  R.parseEval("source(sourcefile)");
-
-  const std::vector<std::string> names{{"H", "O", "Ca"}};
-  const std::vector<double> values{{0.1, 0.2, 0.3}};
-
   poet::NamedVector<double> nv(names, values);
 
-  SUBCASE("SEXP conversion") {
-    R["test"] = nv;
+  R["test"] = nv;
 
-    const Rcpp::NumericVector R_value = R.parseEval("test");
-    const Rcpp::CharacterVector R_names = R_value.names();
+  const Rcpp::NumericVector R_value = R.parseEval("test");
+  const Rcpp::CharacterVector R_names = R_value.names();
 
-    const poet::NamedVector<double> nv_constructed = R["test"];
+  const poet::NamedVector<double> nv_constructed = R["test"];
 
-    for (std::size_t i = 0; i < R_value.size(); i++) {
-      CHECK_EQ(R_value[i], values[i]);
-      CHECK_EQ(R_names[i], names[i]);
-      CHECK_EQ(nv_constructed[i], values[i]);
-      CHECK_EQ(nv_constructed.getNames()[i], names[i]);
-    }
+  ASSERT_EQ(static_cast<std::size_t>(R_value.size()), values.size());
+  for (std::size_t i = 0; i < values.size(); i++) {
+    EXPECT_EQ(R_value[i], values[i]);
+    EXPECT_EQ(std::string(R_names[i]), names[i]);
+    EXPECT_EQ(nv_constructed[i], values[i]);
+    EXPECT_EQ(nv_constructed.getNames()[i], names[i]);
   }
+}
 
-  SUBCASE("Apply R function (set to zero)") {
-    poet::DEFunc to_call("simple_named_vec");
-    nv = to_call(nv);
+TEST_F(NamedVectorTest, ApplyRFunctionSetToZero) {
+  poet::NamedVector<double> nv(names, values);
+  poet::DEFunc to_call("simple_named_vec");
+  nv = to_call(nv);
 
-    CHECK_EQ(nv[2], 0);
-  }
+  EXPECT_EQ(nv[2], 0);
+}
 
-  SUBCASE("Apply R function (second NamedVector)") {
-    poet::DEFunc to_call("extended_named_vec");
+TEST_F(NamedVectorTest, ApplyRFunctionSecondNamedVector) {
+  poet::NamedVector<double> nv(names, values);
+  poet::DEFunc to_call("extended_named_vec");
 
-    const std::vector<std::string> names{{"C", "H", "Mg"}};
-    const std::vector<double> values{{0, 1, 2}};
+  const std::vector<std::string> second_names{"C", "H", "Mg"};
+  const std::vector<double> second_values{0, 1, 2};
 
-    poet::NamedVector<double> second_nv(names, values);
+  poet::NamedVector<double> second_nv(second_names, second_values);
 
-    nv = to_call(nv, second_nv);
+  nv = to_call(nv, second_nv);
 
-    CHECK_EQ(nv[0], 1.1);
-  }
+  EXPECT_EQ(nv[0], 1.1);
+}
 
-  SUBCASE("Apply R function (check if zero)") {
-    poet::DEFunc to_call("bool_named_vec");
+TEST_F(NamedVectorTest, ApplyRFunctionCheckIfZero) {
+  poet::NamedVector<double> nv(names, values);
+  poet::DEFunc to_call("bool_named_vec");
 
-    CHECK_FALSE(Rcpp::as<bool>(to_call(nv)));
-  }
+  EXPECT_FALSE(Rcpp::as<bool>(to_call(nv)));
 }
