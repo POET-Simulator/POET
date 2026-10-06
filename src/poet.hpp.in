@@ -39,6 +39,8 @@ static const inline std::string ai_surrogate_r_library =
 static const inline std::string r_runtime_parameters = "mysetup";
 
 struct RuntimeParameters {
+  std::string init_file;
+  std::string runtime_file;
   std::string out_dir;
   std::vector<double> timesteps;
 

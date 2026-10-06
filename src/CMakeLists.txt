@@ -1,3 +1,12 @@
+include(FetchContent)
+FetchContent_Declare(
+  cli11
+  QUIET 
+  GIT_REPOSITORY https://github.com/CLIUtils/CLI11.git
+  GIT_TAG v2.5.0
+)
+FetchContent_MakeAvailable(cli11)
+
 add_library(POETLib
   Init/InitialList.cpp 
   Init/GridInit.cpp 
@@ -5,6 +14,9 @@ add_library(POETLib
   Init/ChemistryInit.cpp
   Core/SimulationState.cpp
   Core/SimulationLoop.cpp
+  Core/SimulationMaster.cpp
+  Core/SimulationWorker.cpp
+  IO/CommandLineParser.cpp
   DataStructures/Field.cpp
   Transport/DiffusionModule.cpp
   Chemistry/WorkDispatcher.cpp
@@ -29,24 +41,15 @@ elseif (POET_TUG_APPROACH STREQUAL "Explicit")
   target_compile_definitions(POETLib PRIVATE POET_TUG_FTCS)
 endif()
 
-target_include_directories(POETLib PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+target_include_directories(POETLib PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}")
 target_link_libraries(
   POETLib 
   PUBLIC RRuntime
   PUBLIC IPhreeqcPOET
   PUBLIC tug
   PUBLIC MPI::MPI_C
+  PUBLIC CLI11::CLI11
 )
-
-include(FetchContent)
-FetchContent_Declare(
-  cli11
-  QUIET 
-  GIT_REPOSITORY https://github.com/CLIUtils/CLI11.git
-  GIT_TAG v2.5.0
-)
-
-FetchContent_MakeAvailable(cli11)
 
 # add_library(poetlib
 #   Base/Grid.cpp
