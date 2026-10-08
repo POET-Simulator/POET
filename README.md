@@ -16,6 +16,16 @@ original MPI-based Distributed Hash Table.
 A parsed version of POET's documentation can be found at [Gitlab
 pages](https://naaice.git-pages.gfz.de/poet).
 
+## Architecture & Internal Design
+
+POET features a modular, decoupled C++20 architecture designed for high maintainability, extensibility, and testability:
+- **Declarative Entry Point**: `src/poet.cpp` delegates immediately to `SimulationMaster` (Rank 0) and `SimulationWorker` (Ranks > 0).
+- **Decoupled State Management**: `SimulationState` coordinates physical transport and chemical reactions with directional, explicit synchronization.
+- **Hook-driven Simulation Loop**: `SimulationLoop` manages the execution phases and notifies lifecycle hooks (`ISimulationHook`) for AI surrogates and iteration snapshot exports.
+- **Worker Acceleration**: Distributed work scheduling via `WorkDispatcher` with spatial interleaving and generic caching (`IChemistryCache`).
+
+For full architectural diagrams, execution sequences, and developer guides, please see [POET Architecture Documentation](docs/Architecture.md).
+
 ## External Libraries
 
 The following external libraries are shipped with POET:
