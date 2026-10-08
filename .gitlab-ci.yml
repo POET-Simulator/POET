@@ -16,7 +16,7 @@
 # This specific template is located at:
 # https://gitlab.com/gitlab-org/gitlab/-/blob/master/lib/gitlab/ci/templates/Getting-Started.gitlab-ci.yml
 
-image: git.gfz-potsdam.de:5000/naaice/poet:ci
+image: debian:latest
 
 stages:          # List of stages for jobs, and their order of execution
   - release
@@ -29,6 +29,9 @@ variables:
 
 test:       # This job runs in the build stage, which runs first.
   stage: test
+  before_script:
+    - apt-get update -qq
+    - apt-get install -y -qq --no-install-recommends build-essential cmake git libopenmpi-dev libeigen3-dev doctest-dev r-cran-rinside
   script:
     - mkdir -p build && cd build
     - cmake -DPOET_ENABLE_TESTING=ON -DPOET_PREPROCESS_BENCHS=OFF -DCMAKE_BUILD_TYPE=Release ..
@@ -37,8 +40,9 @@ test:       # This job runs in the build stage, which runs first.
 pages:
   stage: release
   before_script:
-    - apt-get update && apt-get install -y doxygen graphviz
-    - mkdir {build_pages,public}
+    - apt-get update -qq
+    - apt-get install -y -qq --no-install-recommends build-essential cmake git libopenmpi-dev libeigen3-dev doctest-dev r-cran-rinside doxygen graphviz
+    - mkdir -p build_pages public
   script:
     - pushd build_pages
     - cmake .. && make doxygen
@@ -49,20 +53,21 @@ pages:
   rules:
     - if: $CI_COMMIT_REF_NAME == $CI_DEFAULT_BRANCH || $CI_COMMIT_TAG
 
-push:
-  stage: release
-  before_script:
-    # I know that there is this file env variable in gitlab, but somehow it does not work for me (still complaining about white spaces ...)
-    # Therefore, the ssh key is stored as a base64 encoded string
-    - mkdir -p ~/.ssh && echo $GITHUB_SSH_PRIVATE_KEY | base64 -d > ~/.ssh/id_ed25519 && chmod 0600 ~/.ssh/id_ed25519
-    - ssh-keyscan github.com >> ~/.ssh/known_hosts
-  script:
-    - if [[ -d poet.git ]]; then rm -rf poet.git; fi
-    - git clone --mirror "https://git.gfz-potsdam.de/naaice/poet.git" "poet.git" && cd poet.git
-    - git push --mirror $GITHUB_REPOSITORY
-  allow_failure: true
-  rules:
-    - if: $CI_COMMIT_REF_PROTECTED == "true"
+# push:
+#   stage: release
+#   before_script:
+#     - apt-get update -qq && apt-get install -y -qq --no-install-recommends git openssh-client
+#     # I know that there is this file env variable in gitlab, but somehow it does not work for me (still complaining about white spaces ...)
+#     # Therefore, the ssh key is stored as a base64 encoded string
+#     - mkdir -p ~/.ssh && echo $GITHUB_SSH_PRIVATE_KEY | base64 -d > ~/.ssh/id_ed25519 && chmod 0600 ~/.ssh/id_ed25519
+#     - ssh-keyscan github.com >> ~/.ssh/known_hosts
+#   script:
+#     - if [[ -d poet.git ]]; then rm -rf poet.git; fi
+#     - git clone --mirror "https://git.gfz-potsdam.de/naaice/poet.git" "poet.git" && cd poet.git
+#     - git push --mirror $GITHUB_REPOSITORY
+#   allow_failure: true
+#   rules:
+#     - if: $CI_COMMIT_REF_PROTECTED == "true"
 
 #archive-sources:       # This job runs in the build stage, which runs first.
 #  image: python:3
