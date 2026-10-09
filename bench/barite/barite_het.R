@@ -1,3 +1,6 @@
+## Fixed seed so that the random alpha_y is reproducible
+set.seed(42)
+
 grid_def <- matrix(c(2, 3), nrow = 2, ncol = 5)
 
 # Define grid configuration for POET model

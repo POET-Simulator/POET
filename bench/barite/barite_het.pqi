@@ -76,5 +76,11 @@ END
 ## resulting from SOLUTION 1 once with KINETICS 2 and once with
 ## KINETICS 3.
 
+## Additional output quantities, exported by litephreeqc as *_SO columns
+SELECTED_OUTPUT 1
+-reset false
+-saturation_indices Barite Celestite
+-molalities Ba+2 Sr+2 SO4-2
+
 RUN_CELLS
  -cells 2-4
