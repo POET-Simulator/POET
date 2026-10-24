@@ -28,7 +28,7 @@ int main(int argc, char **argv) {
   app.add_option("-n, --name", output_file,
                  "Name of the output file without file extension");
 
-  bool setwd;
+  bool setwd{false};
   app.add_flag("-s, --setwd", setwd,
                "Set working directory to the directory of the directory of the "
                "input script")
@@ -72,6 +72,11 @@ int main(int argc, char **argv) {
 
     output_file = curr_path + "/" +
                   in_file_name.substr(0, in_file_name.find_last_of('.'));
+  } else if (output_file.front() != '/') {
+    // relative to the directory poet_init is called from, also with --setwd
+    output_file = Rcpp::as<std::string>(
+                      Rcpp::Function("normalizePath")(Rcpp::wrap("."))) +
+                  "/" + output_file;
   }
 
   // append the correct file extension

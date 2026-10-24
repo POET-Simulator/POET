@@ -42,31 +42,32 @@ public:
 private:
   RInside &R;
 
-  enum class ExportList {
-    GRID_DIM,
-    GRID_SPECS,
-    GRID_SPATIAL,
-    GRID_CONSTANT,
-    GRID_POROSITY,
-    GRID_INITIAL,
-    DIFFU_TRANSPORT,
-    DIFFU_BOUNDARIES,
-    DIFFU_INNER_BOUNDARIES,
-    DIFFU_ALPHA_X,
-    DIFFU_ALPHA_Y,
-    CHEM_DATABASE,
-    CHEM_PQC_SCRIPT,
-    CHEM_PQC_WITH_H0_O0,
-    CHEM_PQC_WITH_REDOX,
-    CHEM_PQC_IDS,
-    CHEM_FIELD_HEADER,
-    CHEM_DHT_SPECIES,
-    CHEM_INTERP_SPECIES,
-    CHEM_HOOKS,
-    AI_SURROGATE_INPUT_SCRIPT,
-    CHEM_SURROGATE_EXCLUDE_IDS,
-    CHEM_PQC_OPTIONAL_ESSENTIALS,
-    ENUM_SIZE // Hack: Last element of the enum to show enum size
+  // names of the elements of the init file: written by exportList and read
+  // back by importList by name, so their order does not matter
+  struct ExportName {
+    static constexpr const char *GRID_DIM                     = "grid_dim";
+    static constexpr const char *GRID_SPECS                   = "grid_specs";
+    static constexpr const char *GRID_SPATIAL                 = "grid_spatial";
+    static constexpr const char *GRID_CONSTANT                = "grid_constant";
+    static constexpr const char *GRID_POROSITY                = "grid_porosity";
+    static constexpr const char *GRID_INITIAL                 = "grid_initial";
+    static constexpr const char *DIFFU_TRANSPORT              = "diffu_transport";
+    static constexpr const char *DIFFU_BOUNDARIES             = "diffu_boundaries";
+    static constexpr const char *DIFFU_INNER_BOUNDARIES       = "diffu_inner_boundaries";
+    static constexpr const char *DIFFU_ALPHA_X                = "diffu_alpha_x";
+    static constexpr const char *DIFFU_ALPHA_Y                = "diffu_alpha_y";
+    static constexpr const char *CHEM_DATABASE                = "chem_database";
+    static constexpr const char *CHEM_PQC_SCRIPT              = "chem_pqc_script";
+    static constexpr const char *CHEM_WITH_H0_O0              = "chem_with_h0_o0";
+    static constexpr const char *CHEM_WITH_REDOX              = "chem_with_redox";
+    static constexpr const char *CHEM_PQC_IDS                 = "chem_pqc_ids";
+    static constexpr const char *CHEM_FIELD_HEADER            = "chem_field_header";
+    static constexpr const char *CHEM_DHT_SPECIES             = "chem_dht_species";
+    static constexpr const char *CHEM_INTERP_SPECIES          = "chem_interp_species";
+    static constexpr const char *CHEM_HOOKS                   = "chem_hooks";
+    static constexpr const char *AI_SURROGATE_INPUT_SCRIPT    = "ai_surrogate_input_script";
+    static constexpr const char *CHEM_SURROGATE_EXCLUDE_IDS   = "chem_surrogate_exclude_ids";
+    static constexpr const char *CHEM_PQC_OPTIONAL_ESSENTIALS = "chem_pqc_optional_essentials";
   };
 
   // Grid members
