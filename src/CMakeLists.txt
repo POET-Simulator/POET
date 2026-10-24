@@ -88,6 +88,12 @@ file(READ "${PROJECT_SOURCE_DIR}/R_lib/kin_r_library.R" R_KIN_LIB )
 file(READ "${PROJECT_SOURCE_DIR}/R_lib/init_r_lib.R" R_INIT_LIB)
 file(READ "${PROJECT_SOURCE_DIR}/R_lib/ai_surrogate_model.R" R_AI_SURROGATE_LIB)
 
+# the R libraries are embedded into poet.hpp: reconfigure when they change
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+  "${PROJECT_SOURCE_DIR}/R_lib/kin_r_library.R"
+  "${PROJECT_SOURCE_DIR}/R_lib/init_r_lib.R"
+  "${PROJECT_SOURCE_DIR}/R_lib/ai_surrogate_model.R")
+
 configure_file(poet.hpp.in poet.hpp @ONLY)
 
 add_executable(poet poet.cpp)

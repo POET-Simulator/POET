@@ -581,6 +581,9 @@ int main(int argc, char *argv[]) {
     ChemistryModule chemistry(run_params.work_package_size,
                               init_list.getChemistryInit(), MPI_COMM_WORLD);
 
+    // zero padded iteration in the names of the DHT/PHT snapshots
+    chemistry.setFilePadding(run_params.timesteps.size());
+
     const ChemistryModule::SurrogateSetup surr_setup = {
         getSpeciesNames(init_list.getInitialGrid(), 0, MPI_COMM_WORLD),
         getBaseTotals(init_list.getInitialGrid(), 0, MPI_COMM_WORLD),

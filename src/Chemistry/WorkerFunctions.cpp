@@ -263,10 +263,19 @@ void poet::ChemistryModule::WorkerPostIter(MPI_Status &prope_status,
 }
 
 void poet::ChemistryModule::WorkerPostSim(uint32_t iteration) {
-  if (this->dht_enabled && this->dht_snaps_type >= DHT_SNAPS_ITEREND) {
+  // with DHT_SNAPS_ITEREND the last iteration was already written by
+  // WorkerPostIter
+  if (this->dht_snaps_type != DHT_SNAPS_SIMEND) {
+    return;
+  }
+
+  // WorkerProcessPkgs increments iteration also after the last one
+  iteration--;
+
+  if (this->dht_enabled) {
     WorkerWriteDHTDump(iteration);
   }
-  if (this->interp_enabled && this->dht_snaps_type >= DHT_SNAPS_ITEREND) {
+  if (this->interp_enabled) {
     std::stringstream out;
     out << this->dht_file_out_dir << "/iter_" << std::setfill('0')
         << std::setw(this->file_pad) << iteration << ".pht";
