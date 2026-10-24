@@ -1,5 +1,5 @@
 #+TITLE: Description of =radial_exch= benchmark
-#+AUTHOR: MDL <delucia@gfz-potsdam.de>
+#+AUTHOR: MDL <delucia@gfz.de>
 #+DATE: 2026-10-24
 #+STARTUP: inlineimages
 #+LATEX_CLASS_OPTIONS: [a4paper,9pt]
@@ -25,12 +25,38 @@ mpirun -np 6 ./poet --dht --interp radial_exch_rt.R radial_exch.qs2 radial_exch_
 mpirun -np 6 ./poet --dht --interp radial_exch_rt.R radial_exch_het.qs2 radial_exch_het_interp
 #+end_src
 
+100 x 100 grid, keys on U and Exch_tot_U, hook =interp_reconstruct=
+(section [[*100 x 100 with interp_reconstruct]]):
+
+#+begin_src sh :language sh :frame single
+## PHREEQC only (the setup of any variant)
+mpirun -np 6 ./poet radial_exch_100_rt.R radial_exch_100_pht43.qs2 radial_exch_100_res
+## DHT + interpolation, three roundings of the PHT key
+mpirun -np 6 ./poet --dht --interp --interp-min 4 radial_exch_100_rt.R radial_exch_100_pht43.qs2 radial_exch_100_pht43
+mpirun -np 6 ./poet --dht --interp --interp-min 4 radial_exch_100_rt.R radial_exch_100_pht33.qs2 radial_exch_100_pht33
+mpirun -np 6 ./poet --dht --interp --interp-min 4 radial_exch_100_rt.R radial_exch_100_pht32.qs2 radial_exch_100_pht32
+## then, in an R session in the same directory: radial_exch_100_eval.R
+#+end_src
+
+The runtime scripts are installed next to the =.qs2= files; in the
+build directory give their path in the source tree
+(=<src>/bench/radial_exch/radial_exch_100_rt.R=).
+
 * List of Files
 
 - =radial_exch.R=: POET input script, 200x200 grid, one cell ID
 - =radial_exch_het.R=: the same with two cell IDs (left half 1, right
   half 3) of identical chemistry
 - =radial_exch_rt.R=: runtime script, 365 steps of 1 day
+- =radial_exch_100_pht43.R=, =radial_exch_100_pht33.R=,
+  =radial_exch_100_pht32.R=: 100x100 grid, U as one column, keys on U
+  and Exch_tot_U, hook =interp_reconstruct=; the three differ only in
+  the digits of =pht_species= (U / Exch_tot_U: 4/3, 3/3, 3/2)
+- =radial_exch_100_rt.R=: runtime script, 365 steps of 1 day, field
+  output at 23 steps
+- =radial_exch_100_eval.R=: interactive R evaluation of the 100x100
+  runs against PHREEQC (=PoetUtils=: scatter plots with error measures,
+  error growth, error maps, counts)
 - =radial_exch.pqi=: PHREEQC input script for the chemical system
 - =PSINA_mdl.dat=: PSI/Nagra thermodynamic database (modified)
 
@@ -39,23 +65,23 @@ mpirun -np 6 ./poet --dht --interp radial_exch_rt.R radial_exch_het.qs2 radial_e
 Uranium sorption by cation exchange on a Na exchanger at 25 °C. The
 grid is initially filled with a 0.1 molal NaCl water at pH 7, pe 4
 with 1e-8 molal U, in equilibrium with an exchanger of 0.1 mol of
-sites (=SOLUTION 1= + =EXCHANGE 1=). The boundary water
-(=SOLUTION 2=) has the same composition but 1e-4 molal U. U is
-present in the field in its redox states U(4), U(5) and U(6)
-(=pqc_with_redox = TRUE=); at pe 4 U(6) dominates. Entering U
-displaces Na from the exchanger, so that the U front is retarded with
-respect to the diffusive front of a conservative tracer.
+sites (=SOLUTION 1= + =EXCHANGE 1=). The boundary water (=SOLUTION 2=)
+has the same composition but 1e-4 molal U. U is present in the field
+in its redox states U(4), U(5) and U(6) (=pqc_with_redox = TRUE=); at
+pe 4 U(6) dominates. Entering U displaces Na from the exchanger, so
+that the U front is retarded with respect to the diffusive front of a
+conservative tracer.
 
 =SOLUTION 3= + =EXCHANGE 3= are identical to =SOLUTION 1= +
 =EXCHANGE 1= and are only used by =radial_exch_het.R=.
 
 * Grid and transport
 
-200 x 200 cells of 0.01 m (domain 2 x 2 m), pure diffusion with
-D = 1e-9 m²/s, time step 1 day (Fourier number D dt / dx² = 0.86;
-tug selects the implicit BTCS scheme). The boundary water is imposed
-as constant concentration on the first 4 cells of the N and W sides
-and on the last 4 cells of the S and E sides; all other boundaries are
+200 x 200 cells of 0.01 m (domain 2 x 2 m), pure diffusion with D =
+1e-9 m²/s, time step 1 day (Fourier number D dt / dx² = 0.86; tug
+selects the implicit BTCS scheme). The boundary water is imposed as
+constant concentration on the first 4 cells of the N and W sides and
+on the last 4 cells of the S and E sides; all other boundaries are
 closed. Two radial plumes grow from opposite corners.
 
 Since the untouched grid cells are all in the same state for many
@@ -123,9 +149,9 @@ weighting:
 
 - distances are computed over *all* =dht_species=, each rescaled to
   [0, 1] over the neighbours and the cell;
-- the *changes* during the time step (output - input) of the neighbours
-  are averaged with weights 1/distance and added to the input of the
-  cell;
+- the *changes* during the time step (output - input) of the
+  neighbours are averaged with weights 1/distance and added to the
+  input of the cell;
 - only the =dht_species= are interpolated: *all other columns keep
   their input value* (here pH, pe, =Exch_la=, =Exch_cb=, ...). Species
   that change and matter for the next steps must be in =dht_species=.
@@ -150,12 +176,19 @@ PHREEQC) with =surrogate_exclude_ids= in =chemistry_setup=, e.g.
 R functions in =chemistry_setup$hooks= can intervene for every single
 cell (see =bench/dolo/dolo_interp.R=):
 
-| hook          | arguments                       | returns                                     |
-|---------------+---------------------------------+---------------------------------------------|
-| =dht_fill=    | input, output (named vectors)   | =TRUE=: do not write the result in the DHT  |
-| =dht_fuzz=    | input (named vector)            | numeric key, one value per =dht_species=    |
-| =interp_pre=  | input, list of neighbour keys   | indices (1-based) of neighbours to drop     |
-| =interp_post= | interpolated result             | =TRUE=: reject, compute with PHREEQC        |
+| hook                 | arguments                                  | returns                                           |
+|----------------------+--------------------------------------------+---------------------------------------------------|
+| =dht_fill=           | input, output (named vectors)              | =TRUE=: do not write the result in the DHT        |
+| =dht_fuzz=           | input (named vector)                       | numeric key, one value per =dht_species=          |
+| =interp_pre=         | input, list of neighbour keys              | indices (1-based) of neighbours to drop           |
+| =interp_reconstruct= | input, interpolated result (named vectors) | full output vector replacing the interpolated one |
+| =interp_post=        | interpolated result                        | =TRUE=: reject, compute with PHREEQC              |
+
+=interp_reconstruct= runs after the interpolation and before
+=interp_post=. Its result may be positional (same order as the field)
+or named, then matched by name; a wrong length or a missing name stops
+the run. =radial_exch_100_*.R= use it to rebuild all outputs from the
+interpolated Exch_tot_U.
 
 The hooks run on the workers, where the variables of the input script
 are not defined: they must be self-contained. They are called about
@@ -164,8 +197,8 @@ that only return =FALSE= cost about 1.3 s (5.9 s instead of 4.5 s),
 the hooks of this benchmark about 7 s. Building a =data.frame= from
 the neighbour keys in =interp_pre= (=as.data.frame(do.call(rbind,
 ...))=) took the run to 21-24 s; use a matrix, =do.call(rbind, ...)=.
-Time spent in R on a worker shows up mostly as slower DHT reads of
-the other workers, which wait for it, not in the timing of the hooks.
+Time spent in R on a worker shows up mostly as slower DHT reads of the
+other workers, which wait for it, not in the timing of the hooks.
 
 * Performance (20 steps)
 
@@ -176,10 +209,10 @@ values above 1e-12:
 | run                       | wall [s] | DHT hits | interpolated | U(6) median | U(6) 99% | U(6) max |
 |---------------------------+----------+----------+--------------+-------------+----------+----------|
 | PHREEQC                   |    40-55 |          |              |             |          |          |
-| =--dht=                   |      4.9 |     782k |              |        4e-6 |     7e-6 |     9e-5 |
-| =--dht --interp=          |      4.5 |      79k |         715k |        7e-6 |    0.14  |    0.39  |
-| =--dht --interp= + hooks  |    11-12 |      78k |         715k |        1e-5 |    0.15  |    0.39  |
-| =radial_exch_het=, interp |      4.7 |      77k |         715k |        2e-5 |    0.11  |    0.34  |
+| =--dht=                   |      4.9 | 782k     |              |        4e-6 |     7e-6 |     9e-5 |
+| =--dht --interp=          |      4.5 | 79k      | 715k         |        7e-6 |     0.14 |     0.39 |
+| =--dht --interp= + hooks  |    11-12 | 78k      | 715k         |        1e-5 |     0.15 |     0.39 |
+| =radial_exch_het=, interp |      4.7 | 77k      | 715k         |        2e-5 |     0.11 |     0.34 |
 
 (800 000 cell-steps in total.) The DHT alone is accurate and 10 times
 faster than PHREEQC. Interpolation serves most cells but has a tail of
@@ -188,32 +221,134 @@ different states: more digits in =pht_species= or a larger
 =--interp-min= reduce it.
 
 Wall times varied by up to 30% between repeated runs on the same
-machine.
-The hooks timing used three R hooks of the =dolo_interp.R= kind
-(reject negative U, drop neighbours with a different sign of sorbed U,
-reject negative interpolated U), with a matrix in =interp_pre=; with
-a =data.frame= the same hooks took 21-24 s. They measure only the
-cost: sorbed U never reaches 0 in this case, so dropping neighbours
-by its sign has no effect. That test matters where a mineral is
-completely consumed or starts to precipitate (=bench/dolo=).
+machine. The hooks timing used three R hooks of the =dolo_interp.R=
+kind (reject negative U, drop neighbours with a different sign of
+sorbed U, reject negative interpolated U), with a matrix in
+=interp_pre=; with a =data.frame= the same hooks took 21-24 s. They
+measure only the cost: sorbed U never reaches 0 in this case, so
+dropping neighbours by its sign has no effect. That test matters where
+a mineral is completely consumed or starts to precipitate
+(=bench/dolo=).
+
+* 100 x 100 with interp_reconstruct
+
+=radial_exch_100_*.R=: 100 x 100 cells, U as one column
+(=pqc_with_redox = FALSE=), pH and MassH2O in the field.
+
+** Keys
+
+Only U and Exch_tot_U discriminate a cell:
+
+#+begin_src R :language R :frame single
+  dht_species <- c("U" = 7, "Exch_tot_U" = 5)
+  pht_species <- c("U" = 4, "Exch_tot_U" = 3)   ## 3/3, 3/2 in the variants
+#+end_src
+
+POET truncates each key species to significant digits, so the
+resolution is relative to the value. Na (0.1 +- 3e-7) and Exch_tot_Na
+(= 0.1 - 2 Exch_tot_U) would be useless keys: at 7 and 5 digits
+(PHT: 3) they take 5 and 1 distinct values over a whole run. A PHT key
+with Exch_tot_Na instead of Exch_tot_U is in effect keyed on U alone.
+
+** The hook
+
+The DHT key species are the interpolated ones; everything else would
+keep its input value. =interp_reconstruct= keeps only the interpolated
+Exch_tot_U and derives the other totals from the extent of the only
+exchange reaction, =2 ExchNa + UO2+2 = Exch2UO2 + 2 Na+=, dU =
+Exch_tot_U(new) - Exch_tot_U(input):
+
+| column        | value        |
+|---------------+--------------|
+| U             | input - dU   |
+| Na            | input + 2 dU |
+| O             | input - 2 dU |
+| Exch_tot_Na   | input - 2 dU |
+| Exch_tot_O    | input + 2 dU |
+| H, Cl, Charge | input        |
+
+pH, pe and =Exch_la= are not given by the stoichiometry and are not
+interpolated: interpolated cells keep their input value.
+
+** Results
+
+1 master + 5 workers, 365 steps, =--interp-min 4=. Errors at step 365
+relative to the PHREEQC run, over the 9800 cells reached by the U
+front (U > 2e-8). Shares are of all 3.65 million cell updates (cells x
+steps); "cached" is the share of the interpolations served by the
+local PHT cache of the worker; Utot is the relative error of the
+domain total U (solution + sorbed).
+
+| PHT U/ExU | wall [s] | speed-up | DHT % | interp % | PHREEQC % | cached % | U median |  U max | ExU median | ExU 90% | ExU max | cells > 1 % | pH RMSE |    Utot |
+|-----------+----------+----------+-------+----------+-----------+----------+----------+--------+------------+---------+---------+-------------+---------+---------|
+| PHREEQC   |    283.1 |        1 |       |          |       100 |          |          |        |            |         |         |             |         |         |
+| 4/3       |    232.6 |     1.22 |    27 |       53 |        20 |       85 |   1.3e-4 | 6.8e-3 |     1.4e-3 |  1.9e-2 |  5.9e-2 | 18 %        |  8.6e-3 |  2.9e-8 |
+| 3/3       |     97.1 |     2.91 |    22 |       74 |       4.8 |       96 |   2.3e-4 | 8.0e-3 |     5.3e-3 |  3.9e-2 |  6.0e-2 | 37 %        |  3.5e-2 | -3.4e-8 |
+| 3/2       |     91.1 |     3.11 |    20 |       79 |       1.5 |       98 |   3.5e-4 | 1.3e-2 |     1.3e-2 |  5.4e-2 |  1.1e-1 | 56 %        |  6.7e-2 |  2.3e-6 |
+
+(ExU = Exch_tot_U.) These runs were made with equivalent setups in
+which the solution numbers of grid and boundary water were swapped
+(grid 2, boundary 1); chemistry, keys, digits and hook are the same.
+
+Effect of hook and keys, 50 x 50 grid, 20 steps, =--interp-min 5=, PHT
+U 4 digits; "4 keys" = Na 7, U 7, Exch_tot_Na 5, Exch_tot_U 5 with PHT
+on U and Exch_tot_Na:
+
+| run              | DHT % | interp % |  U max | ExU median | ExU max |     Utot |
+|------------------+-------+----------+--------+------------+---------+----------|
+| DHT only, 4 keys |    79 |          | 5.3e-6 |     1.8e-6 |  1.0e-5 |  -3.2e-8 |
+| 4 keys, no hook  |    62 |       20 | 7.8e-3 |     3.0e-6 |  5.6e-2 |  1.8e-10 |
+| 4 keys, hook     |    64 |       20 | 3.4e-4 |     5.6e-6 |  4.2e-4 |  3.0e-12 |
+| 2 keys, hook     |    66 |       18 | 7.4e-6 |     5.2e-7 |  1.9e-5 | -6.4e-14 |
+
+** Observations
+
+- *Hook and keys*: with the same interpolations, the hook makes U and
+  Exch_tot_U errors 20-100 times smaller and keeps sorbed O = 2 sorbed
+  U to 1e-13; with the two keys only, interpolation is as accurate as
+  the DHT alone.
+- *Speed needs a large enough problem*: PHREEQC costs ~0.3 ms per cell
+  here, about as much as a DHT lookup, a PHT lookup and gathering the
+  neighbours from the other ranks. On 50 x 50 the surrogates were
+  slower than PHREEQC with every option tried (0.60-0.94x); on 100 x
+  100 they pay off when the PHT key is coarse enough that almost all
+  interpolations come from the local cache.
+- *PHT digits*: fewer U digits give the speed-up; Exch_tot_U 3 instead
+  of 2 makes the median error 2.5 times smaller for 7 % more time; U 4
+  gives another factor 4, but only 1.2x speed-up.
+- *Errors accumulate*: only PHREEQC results enter the DHT,
+  interpolated states feed the next step. With PHT 4/3 the median
+  Exch_tot_U error grows from 5e-7 (step 60) to 1.4e-3 (step 365); the
+  largest errors are on the diagonal where the two plumes meet.
+- *=--interp-min=*: on 50 x 50, min 2 instead of 4 gave a 5 times
+  larger median error. With min 4, fewer cells are interpolated but
+  more are DHT hits (38 % vs 14 %), since only PHREEQC results are
+  written into the DHT.
+- *pH is frozen* in interpolated cells: in the scatter plots it forms
+  bands at the input pH, down to the initial 7.00 with PHT 3/2. A pH
+  model in the hook, or pH as a key, would be needed.
+- *The local PHT cache is never invalidated*
+  (=ProximityHashTable::Cache=, =flush()= is never called): a worker
+  keeps the neighbour set of a bucket as it was the first time it had
+  =--interp-min= entries, also across table flushes. 85-98 % of the
+  interpolations are cache hits here; this is likely part of the error
+  growth.
 
 * History
 
 Before the fixes of 2026-10 (branch =mdl/fix-dht-interp=):
 
 - with =--interp= every DHT hit added the stored *input* instead of
-  the stored change to the key species, doubling them (Na 0.1 → 0.2
-  → 0.4 ...) and producing meaningless states (pH up to 13) on which
+  the stored change to the key species, doubling them (Na 0.1 → 0.2 →
+  0.4 ...) and producing meaningless states (pH up to 13) on which
   PHREEQC may fail;
 - the cell ID was not part of the DHT key (key size too short), so
   cells could get results, and IDs, of cells with another ID;
 - with several cell IDs the interpolation key lost the time step;
-- DHT and interpolation acted only on cells with ID 2 (hardcoded),
-  now replaced by =surrogate_exclude_ids=;
+- DHT and interpolation acted only on cells with ID 2 (hardcoded), now
+  replaced by =surrogate_exclude_ids=;
 - the inverse distance weighting gave weight 0 instead of all the
-  weight to neighbours at zero distance (NaN if all were).
+  weight to neighbours at zero distance (NaN if all were);
+- a key species NaN in a cell (absent in its zone) shifted the columns
+  of the neighbours' inputs read by the inverse distance weighting.
 
-* References
-
-The benchmark derives from the U exchange 1D column of the Uranium
-project (=20261021_Generate_10_Simple_Exch.R=), set up in 2D.
