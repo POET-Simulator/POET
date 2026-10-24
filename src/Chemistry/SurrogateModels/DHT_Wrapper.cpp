@@ -191,16 +191,19 @@ DHT_Wrapper::outputToInputAndRates(const std::vector<double> &old_results,
   return output;
 }
 
+// Inverse of outputToInputAndRates: the DHT data is [old key inputs | output
+// with key species as rates]. Absolute outputs are taken from the DHT, key
+// species are the current input plus the stored rate.
 inline std::vector<double>
 DHT_Wrapper::inputAndRatesToOutput(const std::vector<double> &dht_data,
                                    const std::vector<double> &input_values) {
   const int prefix_size = this->input_key_elements.size();
 
-  std::vector<double> output(input_values);
+  std::vector<double> output(dht_data.begin() + prefix_size, dht_data.end());
 
   for (int i = 0; i < prefix_size; i++) {
     const int data_elem_i = input_key_elements[i];
-    output[data_elem_i] += dht_data[i];
+    output[data_elem_i] += input_values[data_elem_i];
   }
 
   return output;
