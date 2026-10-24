@@ -60,6 +60,7 @@ private:
     CHEM_INTERP_SPECIES,
     CHEM_HOOKS,
     AI_SURROGATE_INPUT_SCRIPT,
+    CHEM_SURROGATE_EXCLUDE_IDS,
     ENUM_SIZE // Hack: Last element of the enum to show enum size
   };
 
@@ -195,6 +196,9 @@ private:
 
   NamedVector<std::uint32_t> interp_species;
 
+  // Cell IDs excluded from DHT and interpolation
+  std::vector<int> surrogate_exclude_ids;
+
   // Path to R script that the user defines in the input file
   std::string ai_surrogate_input_script;
 
@@ -228,6 +232,7 @@ public:
 
     NamedVector<std::uint32_t> dht_species;
     NamedVector<std::uint32_t> interp_species;
+    std::vector<int> surrogate_exclude_ids;
     ChemistryHookFunctions hooks;
 
     std::string ai_surrogate_input_script;

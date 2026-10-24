@@ -90,6 +90,12 @@ void InitialList::importList(const Rcpp::List &setup, bool minimal) {
 
   this->ai_surrogate_input_script = Rcpp::as<std::string>(
       setup[static_cast<int>(ExportList::AI_SURROGATE_INPUT_SCRIPT)]);
+
+  // missing in init files written before this option existed
+  if (setup.size() > static_cast<int>(ExportList::CHEM_SURROGATE_EXCLUDE_IDS)) {
+    this->surrogate_exclude_ids = Rcpp::as<std::vector<int>>(
+        setup[static_cast<int>(ExportList::CHEM_SURROGATE_EXCLUDE_IDS)]);
+  }
 }
 
 Rcpp::List InitialList::exportList() {
@@ -124,7 +130,8 @@ Rcpp::List InitialList::exportList() {
     Rcpp::Named("chem_dht_species")          = this->dht_species,
     Rcpp::Named("chem_interp_species")       = Rcpp::wrap(this->interp_species),
     Rcpp::Named("chem_hooks")                = this->chem_hooks,
-    Rcpp::Named("ai_surrogate_input_script") = Rcpp::wrap(this->ai_surrogate_input_script)
+    Rcpp::Named("ai_surrogate_input_script") = Rcpp::wrap(this->ai_surrogate_input_script),
+    Rcpp::Named("chem_surrogate_exclude_ids") = Rcpp::wrap(this->surrogate_exclude_ids)
   );
 
   return out;

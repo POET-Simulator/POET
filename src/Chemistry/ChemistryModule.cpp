@@ -223,7 +223,8 @@ void poet::ChemistryModule::initializeDHT(
 
     this->dht = new DHT_Wrapper(dht_comm, dht_size, map_copy, key_indices,
                                 this->prop_names, params.hooks,
-                                this->prop_count, interp_enabled, has_het_ids);
+                                this->prop_count, interp_enabled, has_het_ids,
+                                this->params.surrogate_exclude_ids);
     this->dht->setBaseTotals(base_totals.at(0), base_totals.at(1));
   }
 }

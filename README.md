@@ -197,6 +197,23 @@ The following parameters can be set:
 | **--interp-bucket-entries** | _1-n_        | number of entries to store at maximum in one PHT bucket                          |
 | **--interp-min**            | _1-n_        | number of entries in PHT bucket needed to start interpolation                    |
 
+#### Excluding cells from DHT and interpolation
+
+By default every grid cell can be served by the DHT and the
+interpolation. Cells whose ID (the PHREEQC solution number given in
+`grid_def`) is listed in `surrogate_exclude_ids` of the `chemistry_setup`
+list are always computed by PHREEQC:
+
+```r
+chemistry_setup <- list(
+  dht_species = dht_species,
+  pht_species = pht_species,
+  surrogate_exclude_ids = c(1, 3)
+)
+```
+
+Before this option, only cells with ID 2 were eligible (hardcoded).
+
 #### Additions to `dht-snaps`
 
 Following values can be set:

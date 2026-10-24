@@ -44,11 +44,13 @@ DHT_Wrapper::DHT_Wrapper(MPI_Comm dht_comm, std::uint64_t dht_size,
                          const std::vector<std::string> &_output_names,
                          const InitialList::ChemistryHookFunctions &_hooks,
                          uint32_t data_count, bool _with_interp,
-                         bool _has_het_ids)
+                         bool _has_het_ids,
+                         const std::vector<int> &_exclude_ids)
     : key_count(key_indices.size()), data_count(data_count),
       input_key_elements(key_indices), communicator(dht_comm),
       key_species(key_species), output_names(_output_names), hooks(_hooks),
-      with_interp(_with_interp), has_het_ids(_has_het_ids) {
+      with_interp(_with_interp), has_het_ids(_has_het_ids),
+      exclude_ids(_exclude_ids) {
   // initialize DHT object
   // key size = count of key elements + timestep (+ cell ID, see fuzzForDHT)
   uint32_t key_size =
@@ -97,6 +99,11 @@ auto DHT_Wrapper::checkDHT(WorkPackage &work_package)
 
   // loop over every grid cell contained in work package
   for (int i = 0; i < length; i++) {
+    // cells excluded from the surrogates are always simulated
+    if (isExcluded(work_package.input[i][0])) {
+      continue;
+    }
+
     // point to current grid cell
     auto &key_vector = dht_results.keys[i];
 
@@ -134,7 +141,7 @@ void DHT_Wrapper::fillDHT(const WorkPackage &work_package) {
       continue;
     }
 
-    if (work_package.input[i][0] != 2) {
+    if (isExcluded(work_package.input[i][0])) {
       continue;
     }
 

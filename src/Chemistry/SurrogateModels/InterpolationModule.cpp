@@ -77,7 +77,7 @@ void InterpolationModule::tryInterpolation(WorkPackage &work_package) {
   const auto dht_results = this->dht_instance.getDHTResults();
 
   for (int wp_i = 0; wp_i < work_package.size; wp_i++) {
-    if (work_package.input[wp_i][0] != 2) {
+    if (dht_instance.isExcluded(work_package.input[wp_i][0])) {
       interp_result.status[wp_i] = INSUFFICIENT_DATA;
       continue;
     }

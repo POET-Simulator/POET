@@ -30,6 +30,7 @@
 #include "Init/InitialList.hpp"
 #include "LookupKey.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <limits>
@@ -81,13 +82,16 @@ public:
    * @param key_indices Vector indexing elements of one grid cell used
    * for key creation.
    * @param data_count Count of data entries
+   * @param exclude_ids Cell IDs (first column of the field) never looked up
+   * in, nor written into, the DHT and never interpolated
    */
   DHT_Wrapper(MPI_Comm dht_comm, std::uint64_t dht_size,
               const NamedVector<std::uint32_t> &key_species,
               const std::vector<std::int32_t> &key_indices,
               const std::vector<std::string> &output_names,
               const InitialList::ChemistryHookFunctions &hooks,
-              uint32_t data_count, bool with_interp, bool has_het_ids);
+              uint32_t data_count, bool with_interp, bool has_het_ids,
+              const std::vector<int> &exclude_ids);
   /**
    * @brief Destroy the dht wrapper object
    *
@@ -267,6 +271,18 @@ private:
 
   std::array<double, 2> base_totals{0};
   bool has_het_ids{false};
+
+  const std::vector<int> exclude_ids;
+
+public:
+  /**
+   * @brief True if cells with this ID are excluded from DHT and interpolation
+   * (option surrogate_exclude_ids of the chemistry setup)
+   */
+  bool isExcluded(double cell_id) const {
+    return std::find(exclude_ids.begin(), exclude_ids.end(),
+                     static_cast<int>(cell_id)) != exclude_ids.end();
+  }
 };
 } // namespace poet
 

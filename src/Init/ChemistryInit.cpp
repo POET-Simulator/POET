@@ -18,6 +18,13 @@ void InitialList::initChemistry(const Rcpp::List &chem) {
     this->interp_species = Rcpp::as<NamedVector<uint32_t>>(chem["pht_species"]);
   }
 
+  // cells with these IDs are always simulated by PHREEQC (no DHT, no
+  // interpolation); default: none
+  if (chem.containsElementNamed("surrogate_exclude_ids")) {
+    this->surrogate_exclude_ids =
+        Rcpp::as<std::vector<int>>(chem["surrogate_exclude_ids"]);
+  }
+
   if (chem.containsElementNamed("hooks")) {
     this->chem_hooks = Rcpp::List(chem["hooks"]);
 
@@ -82,6 +89,7 @@ InitialList::ChemistryInit InitialList::getChemistryInit() const {
 
   chem_init.dht_species = dht_species;
   chem_init.interp_species = interp_species;
+  chem_init.surrogate_exclude_ids = surrogate_exclude_ids;
   chem_init.ai_surrogate_input_script = ai_surrogate_input_script;
 
   if (this->chem_hooks.size() > 0) {
