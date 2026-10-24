@@ -151,9 +151,12 @@ private:
 
 class InterpolationModule {
 public:
+  // args: data indices of the key species to interpolate, their positions in
+  // the DHT key (= columns of the neighbours' inputs), cell input, neighbours'
+  // inputs, neighbours' outputs
   using InterpFunction = std::vector<double> (*)(
-      const std::vector<std::int32_t> &, const std::vector<double> &,
-      const std::vector<std::vector<double>> &,
+      const std::vector<std::int32_t> &, const std::vector<std::uint32_t> &,
+      const std::vector<double> &, const std::vector<std::vector<double>> &,
       const std::vector<std::vector<double>> &);
 
   InterpolationModule(std::uint32_t entries_per_bucket,
@@ -223,6 +226,7 @@ private:
                std::uint32_t size_per_process, MPI_Comm communicator);
 
   static std::vector<double> dummy(const std::vector<std::int32_t> &,
+                                   const std::vector<std::uint32_t> &,
                                    const std::vector<double> &,
                                    const std::vector<std::vector<double>> &,
                                    const std::vector<std::vector<double>> &) {
@@ -272,7 +276,13 @@ private:
   const std::vector<std::string> &out_names;
   const std::vector<std::string> dht_names;
 
-  std::unordered_map<int, std::vector<std::int32_t>> to_calc_cache;
+  // key species not NaN in a cell ID: data indices and positions in the key
+  struct ToCalc {
+    std::vector<std::int32_t> data_indices;
+    std::vector<std::uint32_t> key_positions;
+  };
+
+  std::unordered_map<int, ToCalc> to_calc_cache;
 };
 } // namespace poet
 

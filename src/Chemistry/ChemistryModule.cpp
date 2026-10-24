@@ -19,6 +19,7 @@
 
 std::vector<double>
 inverseDistanceWeighting(const std::vector<std::int32_t> &to_calc,
+                         const std::vector<std::uint32_t> &key_pos,
                          const std::vector<double> &from,
                          const std::vector<std::vector<double>> &input,
                          const std::vector<std::vector<double>> &output) {
@@ -37,9 +38,10 @@ inverseDistanceWeighting(const std::vector<std::int32_t> &to_calc,
        key_comp_i++) {
     const auto output_comp_i = to_calc[key_comp_i];
 
-    // rescale input between 0 and 1
+    // rescale input between 0 and 1; the neighbours' inputs are laid out as
+    // the full DHT key, NaN species skipped in to_calc are not
     for (std::uint32_t point_i = 0; point_i < data_set_n; point_i++) {
-      rescaled[key_comp_i][point_i] = input[point_i][key_comp_i];
+      rescaled[key_comp_i][point_i] = input[point_i][key_pos[key_comp_i]];
     }
 
     rescaled[key_comp_i][data_set_n] = from[output_comp_i];

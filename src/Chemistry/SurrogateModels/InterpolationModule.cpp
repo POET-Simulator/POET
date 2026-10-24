@@ -127,22 +127,25 @@ void InterpolationModule::tryInterpolation(WorkPackage &work_package) {
 
     if (!to_calc_cache.contains(cell_id)) {
       const std::vector<std::int32_t> &to_calc = dht_instance.getKeyElements();
-      std::vector<std::int32_t> keep_indices;
+      ToCalc keep;
 
       for (std::size_t i = 0; i < to_calc.size(); i++) {
         if (!std::isnan(work_package.input[wp_i][to_calc[i]])) {
-          keep_indices.push_back(to_calc[i]);
+          keep.data_indices.push_back(to_calc[i]);
+          keep.key_positions.push_back(i);
         }
       }
 
-      to_calc_cache[cell_id] = keep_indices;
+      to_calc_cache[cell_id] = keep;
     }
 
     double start_fc = MPI_Wtime();
 
+    const ToCalc &keep = to_calc_cache[cell_id];
     work_package.output[wp_i] =
-        f_interpolate(to_calc_cache[cell_id], work_package.input[wp_i],
-                      pht_result.in_values, pht_result.out_values);
+        f_interpolate(keep.data_indices, keep.key_positions,
+                      work_package.input[wp_i], pht_result.in_values,
+                      pht_result.out_values);
 
     if (hooks.interp_post.isValid()) {
       NamedVector<double> nv_result(this->out_names, work_package.output[wp_i]);
