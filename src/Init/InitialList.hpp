@@ -215,13 +215,16 @@ private:
   Rcpp::List chem_hooks;
 
   const std::set<std::string> hook_name_list{"dht_fill", "dht_fuzz",
-                                             "interp_pre", "interp_post"};
+                                             "interp_pre", "interp_reconstruct",
+                                             "interp_post"};
 
 public:
   struct ChemistryHookFunctions {
     poet::DEFunc dht_fill;
     poet::DEFunc dht_fuzz;
     poet::DEFunc interp_pre;
+    // (input, result) -> full output vector replacing the interpolated one
+    poet::DEFunc interp_reconstruct;
     poet::DEFunc interp_post;
   };
 

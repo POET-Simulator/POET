@@ -225,6 +225,9 @@ private:
   void initPHT(std::uint32_t key_count, std::uint32_t entries_per_bucket,
                std::uint32_t size_per_process, MPI_Comm communicator);
 
+  std::vector<double> reconstructOutput(const std::vector<double> &input,
+                                        const std::vector<double> &result);
+
   static std::vector<double> dummy(const std::vector<std::int32_t> &,
                                    const std::vector<std::uint32_t> &,
                                    const std::vector<double> &,

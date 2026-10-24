@@ -103,6 +103,10 @@ InitialList::ChemistryInit InitialList::getChemistryInit() const {
     if (this->chem_hooks.containsElementNamed("interp_pre")) {
       chem_init.hooks.interp_pre = this->chem_hooks["interp_pre"];
     }
+    if (this->chem_hooks.containsElementNamed("interp_reconstruct")) {
+      chem_init.hooks.interp_reconstruct =
+          this->chem_hooks["interp_reconstruct"];
+    }
     if (this->chem_hooks.containsElementNamed("interp_post")) {
       chem_init.hooks.interp_post = this->chem_hooks["interp_post"];
     }

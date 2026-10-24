@@ -21,6 +21,7 @@
 #include <iterator>
 #include <memory>
 #include <mpi.h>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -147,6 +148,11 @@ void InterpolationModule::tryInterpolation(WorkPackage &work_package) {
                       work_package.input[wp_i], pht_result.in_values,
                       pht_result.out_values);
 
+    if (hooks.interp_reconstruct.isValid()) {
+      work_package.output[wp_i] =
+          reconstructOutput(work_package.input[wp_i], work_package.output[wp_i]);
+    }
+
     if (hooks.interp_post.isValid()) {
       NamedVector<double> nv_result(this->out_names, work_package.output[wp_i]);
       if (Rcpp::as<bool>(hooks.interp_post(nv_result))) {
@@ -163,6 +169,42 @@ void InterpolationModule::tryInterpolation(WorkPackage &work_package) {
     work_package.mapping[wp_i] = CHEM_INTERP;
     interp_result.status[wp_i] = RES_OK;
   }
+}
+
+// The hook returns the full output, either positional (same order as the
+// field) or named, in which case it is reordered by name
+std::vector<double>
+InterpolationModule::reconstructOutput(const std::vector<double> &input,
+                                       const std::vector<double> &result) {
+  NamedVector<double> nv_in(this->out_names, input);
+  NamedVector<double> nv_result(this->out_names, result);
+
+  Rcpp::NumericVector ret(hooks.interp_reconstruct(nv_in, nv_result));
+
+  if (ret.size() != this->out_names.size()) {
+    throw std::runtime_error(
+        "interp_reconstruct: returned " + std::to_string(ret.size()) +
+        " values, expected " + std::to_string(this->out_names.size()));
+  }
+
+  if (Rf_isNull(ret.names())) {
+    return Rcpp::as<std::vector<double>>(ret);
+  }
+
+  const auto ret_names = Rcpp::as<std::vector<std::string>>(ret.names());
+  std::vector<double> output(this->out_names.size());
+
+  for (std::size_t i = 0; i < this->out_names.size(); i++) {
+    const auto it =
+        std::find(ret_names.begin(), ret_names.end(), this->out_names[i]);
+    if (it == ret_names.end()) {
+      throw std::runtime_error("interp_reconstruct: missing output '" +
+                               this->out_names[i] + "'");
+    }
+    output[i] = ret[it - ret_names.begin()];
+  }
+
+  return output;
 }
 
 void InterpolationModule::resultsToWP(std::vector<double> &work_package) const {
