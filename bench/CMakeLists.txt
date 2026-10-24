@@ -26,10 +26,19 @@ function(ADD_BENCH_TARGET TARGET POET_BENCH_LIST RT_FILES OUT_PATH)
         ${TARGET}
         DEPENDS ${OUT_FILES_LIST})
             
-    install(FILES ${OUT_FILES_LIST} DESTINATION ${bench_install_dir})
+    if (POET_BUNDLE_DIR)
+        # self-contained installation: the whole benchmark directory (all
+        # input files) next to the .qs2 files
+        set(bench_install_dir ${POET_BUNDLE_DIR}/bench/${OUT_PATH})
+        install(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/
+                DESTINATION ${bench_install_dir}
+                PATTERN "CMakeLists.txt" EXCLUDE)
+    else()
+        # install all ADD_FILES to the same location
+        install(FILES ${${RT_FILES}} DESTINATION ${bench_install_dir})
+    endif()
 
-    # install all ADD_FILES to the same location
-    install(FILES ${${RT_FILES}} DESTINATION ${bench_install_dir})
+    install(FILES ${OUT_FILES_LIST} DESTINATION ${bench_install_dir})
 endfunction()
 
 

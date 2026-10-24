@@ -29,6 +29,12 @@ find_package(MPI REQUIRED)
 
 find_package(RRuntime REQUIRED)
 
+# Self-contained installation: if set, 'make install' puts poet, poet_init
+# and the benchmarks (.qs2 files and all their input files) into this one
+# directory instead of CMAKE_INSTALL_PREFIX/bin and share/poet
+set(POET_BUNDLE_DIR "" CACHE PATH
+  "Install executables and complete benchmark directories into this single directory")
+
 add_subdirectory(src)
 
 option(POET_PREPROCESS_BENCHS "Preprocess benchmarks" ON)

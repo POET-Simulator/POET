@@ -103,6 +103,20 @@ following available options:
   slowed down significantly. Defaults to _OFF_.
 - **POET_PREPROCESS_BENCHS**=*boolean* - enables the preprocessing of
   predefined models/benchmarks. Defaults to *ON*.
+- **POET_BUNDLE_DIR**=*path* - if set, `make install` puts `poet`,
+  `poet_init` and the benchmarks into this single directory instead of
+  `CMAKE_INSTALL_PREFIX`: the executables at its top level, and for
+  each benchmark `bench/<name>/` with the `.qs2` files and *all* its
+  input files (R scripts, PHREEQC inputs and databases, READMEs), so
+  that the benchmarks can be modified and re-initialized there with
+  `poet_init`. Defaults to empty (standard layout).
+
+  ```sh
+  $ cmake -DPOET_BUNDLE_DIR=/home/<user>/poet_bundle ..
+  $ make install
+  $ cd /home/<user>/poet_bundle/bench/radial_exch
+  $ mpirun -np 6 ../../poet --dht radial_exch_rt.R radial_exch.qs2 res_dht
+  ```
   
 ### Example: Build from scratch
 
