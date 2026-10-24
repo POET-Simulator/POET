@@ -1,0 +1,49 @@
+## U exchange on a Na exchanger (benchmark radial_exch)
+## SOLUTION 1 + EXCHANGE 1: initial water and exchanger (grid cells)
+## SOLUTION 2: boundary water, U 1e-4
+## SOLUTION 3 + EXCHANGE 3: identical to 1, used by radial_exch_het.R
+KNOBS
+ -logfile            false
+ -iterations         200
+ -convergence_tolerance  1E-12
+ -step_size          2
+ -pe_step_size       2
+SOLUTION 1
+-water 1 # kgw
+-units mol/kgw
+pH 7
+pe 4
+Na 0.100
+Cl 0.100 charge
+U  1.0e-8
+EXCHANGE 1
+-equilibrate 1
+Exch 1.0E-1
+END
+
+SOLUTION 2
+-water 1 # kgw
+-units mol/kgw
+pH 7
+pe 4
+Na 0.100
+Cl 0.100 charge
+U  1.0e-4
+END
+
+SOLUTION 3
+-water 1 # kgw
+-units mol/kgw
+pH 7
+pe 4
+Na 0.100
+Cl 0.100 charge
+U  1.0e-8
+EXCHANGE 3
+-equilibrate 3
+Exch 1.0E-1
+END
+
+RUN_CELLS
+ -cells 1 2 3
+END
