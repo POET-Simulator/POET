@@ -78,6 +78,7 @@ InitialList::ChemistryInit InitialList::getChemistryInit() const {
   chem_init.pqc_ids = pqc_ids;
   chem_init.with_h0_o0 = with_h0_o0;
   chem_init.with_redox = with_redox;
+  chem_init.optional_essentials = optional_essentials;
   // chem_init.pqc_scripts = pqc_scripts;
   // chem_init.pqc_ids = pqc_ids;
 

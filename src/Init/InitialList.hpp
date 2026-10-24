@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Base/RInsidePOET.hpp"
+#include "Base/PhreeqcMatrixUtils.hpp"
 #include "DataStructures/NamedVector.hpp"
 #include "PhreeqcMatrix.hpp"
 #include <Rcpp/vector/instantiation.h>
@@ -29,6 +30,9 @@ public:
   InitialList(RInside &R) : R(R){};
 
   void initializeFromList(const Rcpp::List &setup);
+
+  // print the PhreeqcMatrix while initializing (poet_init --pqc-debug)
+  void setPqcDebug(bool debug) { this->pqc_debug = debug; }
 
   void importList(const Rcpp::List &setup, bool minimal = false);
   Rcpp::List exportList();
@@ -61,6 +65,7 @@ private:
     CHEM_HOOKS,
     AI_SURROGATE_INPUT_SCRIPT,
     CHEM_SURROGATE_EXCLUDE_IDS,
+    CHEM_PQC_OPTIONAL_ESSENTIALS,
     ENUM_SIZE // Hack: Last element of the enum to show enum size
   };
 
@@ -78,6 +83,7 @@ private:
     GRID_SIZE,
     CONSTANT_CELLS,
     POROSITY,
+    PQC_OPTIONAL_ESSENTIALS,
     ENUM_SIZE
   };
 
@@ -86,9 +92,9 @@ private:
 
   static constexpr std::array<const char *, size_GridMembers>
       GridMembersString = {"pqc_in_string", "pqc_in_file",   "pqc_with_redox",
-                           "pqc_wth_h0_o0", "pqc_db_string", "pqc_db_file",
+                           "pqc_with_h0_o0", "pqc_db_string", "pqc_db_file",
                            "grid_def",      "grid_size",     "constant_cells",
-                           "porosity"};
+                           "porosity",      "pqc_optional_essentials"};
 
   constexpr const char *GRID_MEMBER_STR(GridMembers member) const {
     return GridMembersString[static_cast<std::size_t>(member)];
@@ -97,6 +103,8 @@ private:
   // std::unique_ptr<PhreeqcMatrix> pqc_mat;
 
   PhreeqcMatrix prepareGrid(const Rcpp::List &grid_input);
+
+  bool pqc_debug{false};
 
   std::uint8_t dim{0};
 
@@ -189,6 +197,7 @@ private:
   std::string pqc_script;
   bool with_h0_o0{false};
   bool with_redox{false};
+  OptionalEssentials optional_essentials{OPTIONAL_ESSENTIALS_DEFAULT};
   // std::vector<std::string> pqc_scripts;
   std::vector<int> pqc_ids;
 
@@ -224,7 +233,11 @@ public:
     std::string pqc_script;
     bool with_h0_o0;
     bool with_redox;
+    OptionalEssentials optional_essentials;
     std::vector<int> pqc_ids;
+
+    // print the PhreeqcMatrix on the workers (poet --pqc-debug)
+    bool pqc_debug{false};
 
     // std::map<int, std::string> pqc_input;
 

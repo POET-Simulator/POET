@@ -97,6 +97,9 @@ int parseInitValues(int argc, char **argv, RuntimeParameters &params) {
   app.add_flag("-P,--progress", params.print_progress,
                "Print progress bar during chemical simulation");
 
+  app.add_flag("--pqc-debug", params.pqc_debug,
+               "Print the PhreeqcMatrix built on each worker");
+
   /*Parse work package size*/
   app.add_option(
          "-w,--work-package-size", params.work_package_size,
@@ -578,8 +581,11 @@ int main(int argc, char *argv[]) {
 
     MPI_Barrier(MPI_COMM_WORLD);
 
-    ChemistryModule chemistry(run_params.work_package_size,
-                              init_list.getChemistryInit(), MPI_COMM_WORLD);
+    InitialList::ChemistryInit chem_init = init_list.getChemistryInit();
+    chem_init.pqc_debug = run_params.pqc_debug;
+
+    ChemistryModule chemistry(run_params.work_package_size, chem_init,
+                              MPI_COMM_WORLD);
 
     // zero padded iteration in the names of the DHT/PHT snapshots
     chemistry.setFilePadding(run_params.timesteps.size());

@@ -96,6 +96,13 @@ void InitialList::importList(const Rcpp::List &setup, bool minimal) {
     this->surrogate_exclude_ids = Rcpp::as<std::vector<int>>(
         setup[static_cast<int>(ExportList::CHEM_SURROGATE_EXCLUDE_IDS)]);
   }
+
+  // missing in init files written before this option existed: pH and pe
+  if (setup.size() >
+      static_cast<int>(ExportList::CHEM_PQC_OPTIONAL_ESSENTIALS)) {
+    this->optional_essentials = static_cast<OptionalEssentials>(Rcpp::as<int>(
+        setup[static_cast<int>(ExportList::CHEM_PQC_OPTIONAL_ESSENTIALS)]));
+  }
 }
 
 Rcpp::List InitialList::exportList() {
@@ -131,7 +138,8 @@ Rcpp::List InitialList::exportList() {
     Rcpp::Named("chem_interp_species")       = Rcpp::wrap(this->interp_species),
     Rcpp::Named("chem_hooks")                = this->chem_hooks,
     Rcpp::Named("ai_surrogate_input_script") = Rcpp::wrap(this->ai_surrogate_input_script),
-    Rcpp::Named("chem_surrogate_exclude_ids") = Rcpp::wrap(this->surrogate_exclude_ids)
+    Rcpp::Named("chem_surrogate_exclude_ids") = Rcpp::wrap(this->surrogate_exclude_ids),
+    Rcpp::Named("chem_pqc_optional_essentials") = static_cast<int>(this->optional_essentials)
   );
 
   return out;

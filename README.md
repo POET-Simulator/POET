@@ -197,19 +197,22 @@ The following parameters can be set:
 
 | Option                      | Value        | Description                                                                      |
 |-----------------------------|--------------|----------------------------------------------------------------------------------|
-| **--work-package-size=**    | _1..n_       | size of work packages (defaults to _5_)                                          |
+| **-w, --work-package-size** | _1..n_       | size of work packages (defaults to _32_)                                         |
 | **-P, --progress**          |              | show progress bar                                                                |
+| **--pqc-debug**             |              | print the PhreeqcMatrix built on each worker                                     |
 | **--ai-surrogate**          |              | activates the AI surrogate chemistry model (defaults to _OFF_)                   |
-| **--dht**                   |              | enabling DHT usage (defaults to _OFF_)                                           |
+| **--dht**                   |              | enabling DHT usage (defaults to _OFF_); needs `dht_species`                      |
 | **--qs**                    |              | store results using qs::qsave() (.qs extension) instead of default qs2 (.qs2)    |
 | **--rds**                   |              | store results using saveRDS() (.rds extension) instead of default qs2 (.qs2)    |
-| **--dht-strategy=**         | _0-1_        | change DHT strategy. **NOT IMPLEMENTED YET** (Defaults to _0_)                   |
-| **--dht-size=**             | _1-n_        | size of DHT per process involved in megabyte (defaults to _1000 MByte_)          |
-| **--dht-snaps=**            | _0-2_        | disable or enable storage of DHT snapshots                                       |
-| **--dht-file=**             | `<SNAPSHOT>` | initializes DHT with the given snapshot file                                     |
-| **--interp-size**           | _1-n_        | size of PHT (interpolation) per process in megabyte                              |
-| **--interp-bucket-entries** | _1-n_        | number of entries to store at maximum in one PHT bucket                          |
-| **--interp-min**            | _1-n_        | number of entries in PHT bucket needed to start interpolation                    |
+| **--dht-size**              | _1-n_        | size of DHT per worker in megabyte (defaults to _1500_)                          |
+| **--dht-snaps**             | _0-2_        | write DHT (and PHT) snapshots, see below (defaults to _0_)                       |
+| **--interp**                |              | enabling interpolation of DHT results (defaults to _OFF_, needs `--dht`)         |
+| **--interp-size**           | _1-n_        | size of PHT (interpolation) per worker in megabyte (defaults to _100_)           |
+| **--interp-bucket-entries** | _1-n_        | number of entries to store at maximum in one PHT bucket (defaults to _20_)       |
+| **--interp-min**            | _1-n_        | number of entries in PHT bucket needed to start interpolation (defaults to _5_)  |
+
+A DHT snapshot cannot be loaded back into a run: there is no option
+for it in this version.
 
 #### Excluding cells from DHT and interpolation
 
@@ -233,10 +236,14 @@ Before this option, only cells with ID 2 were eligible (hardcoded).
 Following values can be set:
 
 - _0_ = snapshots are disabled
-- _1_ = only stores snapshot at the end of the simulation with name
-  `<OUTPUT_DIRECTORY>.dht`
-- _2_ = stores snapshot at the end and after each iteration iteration
-  snapshot files are stored in `<DIRECTORY>/iter<n>.dht`
+- _1_ = only stores a snapshot at the end of the simulation, as
+  `<OUTPUT_DIRECTORY>/iter_<n>.dht` with `<n>` the last iteration
+- _2_ = stores a snapshot after each iteration, as
+  `<OUTPUT_DIRECTORY>/iter_<n>.dht`
+
+The iteration number is zero padded as in the names of the field
+output (`iter_05.dht` with up to 99 iterations). With `--interp` the
+PHT is written next to it as `iter_<n>.pht`.
 
 ### Example: Running from scratch
 
@@ -320,26 +327,33 @@ produce any valid predictions.
 
 In order to provide a model to POET, you need to setup a R script
 which can then be used by `poet_init` to generate the simulation
-input. Which parameters are required can be found in the
+input, and a runtime R script with the time steps. The template in
+`bench/template/` (`template.R`, `template_rt.R`) lists every option
+read by POET, with its format and default: start from a copy of it.
+More can be found in the
 [Wiki](https://git.gfz.de/naaice/poet/-/wikis/Initialization).
-We try to keep the document up-to-date. However, if you encounter
-missing information or need help, please get in touch with us via the
-issue tracker or E-Mail.
+If you encounter missing information or need help, please get in
+touch with us via the issue tracker or E-Mail.
 
 `poet_init` can be used as follows:
 
 ```sh
-./poet_init [-o, --output output_file] [-s, --setwd]  <script.R>
+./poet_init [-n, --name output_file] [-s, --setwd] [-r, --rds] [-q, --qs] [--pqc-debug] <script.R>
 ```
 
 where: 
 
-- **output** - name of the output file (defaults to the input file
-  name with the extension `.qs2`)
+- **name** - name of the output file without extension (defaults to
+  the input file name, in the directory from which `poet_init` was
+  called)
 - **setwd** - set the working directory to the directory of the input
   file (e.g. to allow relative paths in the input script). However,
   the output file will be stored in the directory from which
   `poet_init` was called.
+- **rds**, **qs** - write `.rds` or `.qs` instead of the default `.qs2`
+- **pqc-debug** - print the PhreeqcMatrix built from the PHREEQC input
+  (cell IDs, names of solutions, minerals, transported species and the
+  values of each ID)
 
 ## About the usage of MPI_Wtime()
 

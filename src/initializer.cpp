@@ -34,6 +34,10 @@ int main(int argc, char **argv) {
                "input script")
       ->default_val(false);
 
+  bool pqc_debug{false};
+  app.add_flag("--pqc-debug", pqc_debug, "Print the PhreeqcMatrix")
+      ->default_val(false);
+
   bool asRDS{false};
   app.add_flag("-r, --rds", asRDS, "Save output as .rds")->default_val(false);
 
@@ -91,6 +95,7 @@ int main(int argc, char **argv) {
 
   poet::InitialList init(R);
 
+  init.setPqcDebug(pqc_debug);
   init.initializeFromList(setup);
 
   // use the generic handler defined in kin_r_library.R
