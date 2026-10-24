@@ -77,10 +77,11 @@ check_sign_cal_dol_interp <- function(to_interp, data_set) {
         "Calcite" = 4,
         "Dolomite" = 4
     )
-    data_set <- as.data.frame(do.call(rbind, data_set), check.names = FALSE, optional = TRUE)
-    names(data_set) <- names(dht_species)
-    cal <- (data_set$Calcite == 0) == (to_interp["Calcite"] == 0)
-    dol <- (data_set$Dolomite == 0) == (to_interp["Dolomite"] == 0)
+    ## a matrix, not a data.frame: called for every interpolated cell
+    keys <- do.call(rbind, data_set)
+    colnames(keys) <- names(dht_species)
+    cal <- (keys[, "Calcite"] == 0) == (to_interp["Calcite"] == 0)
+    dol <- (keys[, "Dolomite"] == 0) == (to_interp["Dolomite"] == 0)
 
     cal_dol_same_sig <- cal == dol
     return(rev(which(!cal_dol_same_sig)))

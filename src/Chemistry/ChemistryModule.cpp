@@ -59,7 +59,8 @@ inverseDistanceWeighting(const std::vector<std::int32_t> &to_calc,
   }
 
   // calculate distances for each data set
-  double inv_sum = 0;
+  double distances[data_set_n];
+  std::uint32_t n_exact = 0;
   for (std::uint32_t point_i = 0; point_i < data_set_n; point_i++) {
     double distance = 0;
     for (std::uint32_t key_comp_i = 0; key_comp_i < to_calc.size();
@@ -68,7 +69,21 @@ inverseDistanceWeighting(const std::vector<std::int32_t> &to_calc,
           rescaled[key_comp_i][point_i] - rescaled[key_comp_i][data_set_n], 2);
     }
 
-    weights[point_i] = distance != 0 ? 1 / std::sqrt(distance) : 0;
+    distances[point_i] = distance;
+    if (distance == 0) {
+      n_exact++;
+    }
+  }
+
+  // neighbours at zero distance (same rescaled key as the cell) take all the
+  // weight, as the limit of 1/d; they were given weight 0 before
+  double inv_sum = 0;
+  for (std::uint32_t point_i = 0; point_i < data_set_n; point_i++) {
+    if (n_exact > 0) {
+      weights[point_i] = distances[point_i] == 0 ? 1 : 0;
+    } else {
+      weights[point_i] = 1 / std::sqrt(distances[point_i]);
+    }
     assert(!std::isnan(weights[point_i]));
     inv_sum += weights[point_i];
   }
