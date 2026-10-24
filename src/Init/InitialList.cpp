@@ -108,6 +108,8 @@ Rcpp::List InitialList::exportList() {
   grid_spatial[1] = this->s_x;
   grid_spatial.names() = Rcpp::CharacterVector::create("s_y", "s_x");
 
+  // older Rcpp versions provide List::create only up to 20 arguments: the
+  // remaining entries are appended below
   Rcpp::List out = Rcpp::List::create(
     Rcpp::Named(EN::GRID_DIM)                     = this->dim,
     Rcpp::Named(EN::GRID_SPECS)                   = grid_specs,
@@ -128,11 +130,15 @@ Rcpp::List InitialList::exportList() {
     Rcpp::Named(EN::CHEM_FIELD_HEADER)            = Rcpp::wrap(this->field_header),
     Rcpp::Named(EN::CHEM_DHT_SPECIES)             = this->dht_species,
     Rcpp::Named(EN::CHEM_INTERP_SPECIES)          = Rcpp::wrap(this->interp_species),
-    Rcpp::Named(EN::CHEM_HOOKS)                   = this->chem_hooks,
-    Rcpp::Named(EN::AI_SURROGATE_INPUT_SCRIPT)    = Rcpp::wrap(this->ai_surrogate_input_script),
-    Rcpp::Named(EN::CHEM_SURROGATE_EXCLUDE_IDS)   = Rcpp::wrap(this->surrogate_exclude_ids),
-    Rcpp::Named(EN::CHEM_PQC_OPTIONAL_ESSENTIALS) = static_cast<int>(this->optional_essentials)
+    Rcpp::Named(EN::CHEM_HOOKS)                   = this->chem_hooks
   );
+
+  out.push_back(Rcpp::wrap(this->ai_surrogate_input_script),
+                EN::AI_SURROGATE_INPUT_SCRIPT);
+  out.push_back(Rcpp::wrap(this->surrogate_exclude_ids),
+                EN::CHEM_SURROGATE_EXCLUDE_IDS);
+  out.push_back(Rcpp::wrap(static_cast<int>(this->optional_essentials)),
+                EN::CHEM_PQC_OPTIONAL_ESSENTIALS);
 
   return out;
 }
