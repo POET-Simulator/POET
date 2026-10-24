@@ -50,8 +50,9 @@ DHT_Wrapper::DHT_Wrapper(MPI_Comm dht_comm, std::uint64_t dht_size,
       key_species(key_species), output_names(_output_names), hooks(_hooks),
       with_interp(_with_interp), has_het_ids(_has_het_ids) {
   // initialize DHT object
-  // key size = count of key elements + timestep
-  uint32_t key_size = (key_count + 1) * sizeof(Lookup_Keyelement);
+  // key size = count of key elements + timestep (+ cell ID, see fuzzForDHT)
+  uint32_t key_size =
+      (key_count + 1 + (has_het_ids ? 1 : 0)) * sizeof(Lookup_Keyelement);
   uint32_t data_size =
       (data_count + (with_interp ? input_key_elements.size() : 0)) *
       sizeof(double);

@@ -254,8 +254,16 @@ private:
       out_key.push_back(rounder.round(in_key[key_indices[i]], key_signifs[i]));
     }
 
+    // DHT key layout: [key species | timestep | cell ID if has_het_ids]
+    const std::uint32_t dt_i = dht_instance.getInputCount();
+
     // timestep
-    out_key.push_back(in_key.back());
+    out_key.push_back(in_key[dt_i]);
+
+    // cell ID: neighbours only from cells with the same ID
+    if (dht_instance.hasHetIDs()) {
+      out_key.push_back(in_key[dt_i + 1]);
+    }
 
     return out_key;
   }

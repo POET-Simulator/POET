@@ -211,6 +211,8 @@ public:
 
   std::uint32_t getOutputCount() const { return this->data_count; }
 
+  bool hasHetIDs() const { return this->has_het_ids; }
+
   inline void prepareKeys(const std::vector<std::vector<double>> &input_values,
                           double dt) {
     dht_results.keys.resize(input_values.size());

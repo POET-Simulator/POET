@@ -43,8 +43,9 @@ InterpolationModule::InterpolationModule(
       dht_names(dht.getKeySpecies().getNames()), out_names(_out_names),
       hooks(_hooks) {
 
-  initPHT(this->key_signifs.size(), entries_per_bucket, size_per_process,
-          dht.getCommunicator());
+  // the cell ID is an additional key element (see roundKey)
+  initPHT(this->key_signifs.size() + (dht.hasHetIDs() ? 1 : 0),
+          entries_per_bucket, size_per_process, dht.getCommunicator());
 
   pht->setSourceDHT(dht.getDHT());
 }
