@@ -47,7 +47,8 @@ void SimulationMaster::initialize(const RuntimeParameters &params) {
   impl_->SaveRObj_R = DEFunc("SaveRObj");
 
   impl_->init_list = std::make_unique<InitialList>(R);
-  impl_->init_list->importList(params.init_params, false /* is_worker = false */);
+  impl_->init_list->importList(params.init_params,
+                               false /* is_worker = false */);
 
   MSG("RInside initialized on master process");
 
@@ -80,8 +81,8 @@ void SimulationMaster::initialize(const RuntimeParameters &params) {
   *impl_->rt_setup = (*impl_->rt_setup)["value"];
   (*impl_->rt_setup)["out_ext"] = params.out_ext;
 
-  *impl_->rt_setup = impl_->master_init_R(*impl_->rt_setup, params.out_dir,
-                                          grid.asSEXP());
+  *impl_->rt_setup =
+      impl_->master_init_R(*impl_->rt_setup, params.out_dir, grid.asSEXP());
 
   R["out_ext"] = params.out_ext;
   R["out_dir"] = params.out_dir;
@@ -125,10 +126,8 @@ void SimulationMaster::initialize(const RuntimeParameters &params) {
     // 2. Simulate chemistry
     impl_->chemistry->simulate(dt);
 
-    // 3. Sync chemistry back to state and transport
+    // 3. Sync chemistry back to state
     st.getChemistryField().update(impl_->chemistry->getField());
-    st.syncChemistryToTransport();
-    impl_->diffusion->getField().update(st.getTransportField());
   });
 
   // AI Surrogate hook
@@ -139,23 +138,27 @@ void SimulationMaster::initialize(const RuntimeParameters &params) {
       RInsidePOET &R = RInsidePOET::getInstance();
       R["TMP"] = Rcpp::wrap(impl_->chemistry->getField().AsVector());
       R["TMP_PROPS"] = Rcpp::wrap(impl_->chemistry->getField().GetProps());
-      R.parseEval(
-          std::string("predictors <- setNames(data.frame(matrix(TMP, nrow=" +
-                      std::to_string(impl_->chemistry->getField().GetRequestedVecSize()) +
-                      ")), TMP_PROPS)"));
+      R.parseEval(std::string(
+          "predictors <- setNames(data.frame(matrix(TMP, nrow=" +
+          std::to_string(impl_->chemistry->getField().GetRequestedVecSize()) +
+          ")), TMP_PROPS)"));
       R.parseEval("predictors <- predictors[ai_surrogate_species]");
       R.parseEval("predictors_scaled <- preprocess(predictors)");
-      R.parseEval("aipreds_scaled <- prediction_step(model, predictors_scaled)");
+      R.parseEval(
+          "aipreds_scaled <- prediction_step(model, predictors_scaled)");
       R.parseEval("aipreds <- postprocess(aipreds_scaled)");
-      R.parseEval("validity_vector <- validate_predictions(predictors, aipreds)");
+      R.parseEval(
+          "validity_vector <- validate_predictions(predictors, aipreds)");
 
-      impl_->chemistry->set_ai_surrogate_validity_vector(R.parseEval("validity_vector"));
+      impl_->chemistry->set_ai_surrogate_validity_vector(
+          R.parseEval("validity_vector"));
 
-      std::vector<std::vector<double>> RTempField =
-          R.parseEval("set_valid_predictions(predictors, aipreds, validity_vector)");
+      std::vector<std::vector<double>> RTempField = R.parseEval(
+          "set_valid_predictions(predictors, aipreds, validity_vector)");
 
-      Field predictions_field = Field(R.parseEval("nrow(predictors)"), RTempField,
-                                      R.parseEval("colnames(predictors)"));
+      Field predictions_field =
+          Field(R.parseEval("nrow(predictors)"), RTempField,
+                R.parseEval("colnames(predictors)"));
       impl_->chemistry->getField().update(predictions_field);
       st.getChemistryField().update(predictions_field);
 
@@ -167,10 +170,10 @@ void SimulationMaster::initialize(const RuntimeParameters &params) {
       RInsidePOET &R = RInsidePOET::getInstance();
       R["TMP"] = Rcpp::wrap(impl_->chemistry->getField().AsVector());
       R["TMP_PROPS"] = Rcpp::wrap(impl_->chemistry->getField().GetProps());
-      R.parseEval(
-          std::string("targets <- setNames(data.frame(matrix(TMP, nrow=" +
-                      std::to_string(impl_->chemistry->getField().GetRequestedVecSize()) +
-                      ")), TMP_PROPS)"));
+      R.parseEval(std::string(
+          "targets <- setNames(data.frame(matrix(TMP, nrow=" +
+          std::to_string(impl_->chemistry->getField().GetRequestedVecSize()) +
+          ")), TMP_PROPS)"));
       R.parseEval("targets <- targets[ai_surrogate_species]");
       R.parseEval("target_scaled <- preprocess(targets)");
       R.parseEval("model <- training_step(model, predictors_scaled, "
@@ -197,19 +200,24 @@ void SimulationMaster::initialize(const RuntimeParameters &params) {
 
       R["TMP"] = Rcpp::wrap(trans.AsVector());
       R["TMP_PROPS"] = Rcpp::wrap(trans.GetProps());
-      R.parseEval(std::string("state_T <- setNames(data.frame(matrix(TMP, nrow=" +
-                              std::to_string(trans.GetRequestedVecSize()) +
-                              ")), TMP_PROPS)"));
+      R.parseEval(std::string(
+          "state_T <- setNames(data.frame(matrix(TMP, nrow=" +
+          std::to_string(trans.GetRequestedVecSize()) + ")), TMP_PROPS)"));
 
       R["TMP"] = Rcpp::wrap(chem.AsVector());
       R["TMP_PROPS"] = Rcpp::wrap(chem.GetProps());
-      R.parseEval(std::string("state_C <- setNames(data.frame(matrix(TMP, nrow=" +
-                              std::to_string(chem.GetRequestedVecSize()) +
-                              ")), TMP_PROPS)"));
-      R["totaltime"] = ctx.current_time;
+      R.parseEval(std::string(
+          "state_C <- setNames(data.frame(matrix(TMP, nrow=" +
+          std::to_string(chem.GetRequestedVecSize()) + ")), TMP_PROPS)"));
+      R["totaltime"] = MPI_Wtime() - impl_.sim_start_t;
       R["setup"] = *impl_.rt_setup;
       R.parseEval("setup <- master_iteration_end(setup, state_T, state_C)");
       *impl_.rt_setup = R["setup"];
+
+      // Sync chemistry back to transport for the next iteration's transport
+      // phase
+      st.syncChemistryToTransport();
+      impl_.diffusion->getField().update(st.getTransportField());
 
       MSG("End of *coupling* iteration " + std::to_string(ctx.iteration) + "/" +
           std::to_string(ctx.max_iterations));
@@ -241,26 +249,38 @@ void SimulationMaster::finalize() {
   chem_profiling["loop"] = impl_->chemistry->GetMasterLoopTime();
   chem_profiling["sequential"] = impl_->chemistry->GetMasterSequentialTime();
   chem_profiling["idle_master"] = impl_->chemistry->GetMasterIdleTime();
-  chem_profiling["idle_worker"] = Rcpp::wrap(impl_->chemistry->GetWorkerIdleTimings());
-  chem_profiling["phreeqc_time"] = Rcpp::wrap(impl_->chemistry->GetWorkerPhreeqcTimings());
+  chem_profiling["idle_worker"] =
+      Rcpp::wrap(impl_->chemistry->GetWorkerIdleTimings());
+  chem_profiling["phreeqc_time"] =
+      Rcpp::wrap(impl_->chemistry->GetWorkerPhreeqcTimings());
 
   Rcpp::List diffusion_profiling;
   diffusion_profiling["simtime"] = impl_->diffusion->getTransportTime();
 
   if (params_.use_dht) {
-    chem_profiling["dht_hits"] = Rcpp::wrap(impl_->chemistry->GetWorkerDHTHits());
-    chem_profiling["dht_evictions"] = Rcpp::wrap(impl_->chemistry->GetWorkerDHTEvictions());
-    chem_profiling["dht_get_time"] = Rcpp::wrap(impl_->chemistry->GetWorkerDHTGetTimings());
-    chem_profiling["dht_fill_time"] = Rcpp::wrap(impl_->chemistry->GetWorkerDHTFillTimings());
+    chem_profiling["dht_hits"] =
+        Rcpp::wrap(impl_->chemistry->GetWorkerDHTHits());
+    chem_profiling["dht_evictions"] =
+        Rcpp::wrap(impl_->chemistry->GetWorkerDHTEvictions());
+    chem_profiling["dht_get_time"] =
+        Rcpp::wrap(impl_->chemistry->GetWorkerDHTGetTimings());
+    chem_profiling["dht_fill_time"] =
+        Rcpp::wrap(impl_->chemistry->GetWorkerDHTFillTimings());
   }
 
   if (params_.use_interp) {
-    chem_profiling["interp_w"] = Rcpp::wrap(impl_->chemistry->GetWorkerInterpolationWriteTimings());
-    chem_profiling["interp_r"] = Rcpp::wrap(impl_->chemistry->GetWorkerInterpolationReadTimings());
-    chem_profiling["interp_g"] = Rcpp::wrap(impl_->chemistry->GetWorkerInterpolationGatherTimings());
-    chem_profiling["interp_fc"] = Rcpp::wrap(impl_->chemistry->GetWorkerInterpolationFunctionCallTimings());
-    chem_profiling["interp_calls"] = Rcpp::wrap(impl_->chemistry->GetWorkerInterpolationCalls());
-    chem_profiling["interp_cached"] = Rcpp::wrap(impl_->chemistry->GetWorkerPHTCacheHits());
+    chem_profiling["interp_w"] =
+        Rcpp::wrap(impl_->chemistry->GetWorkerInterpolationWriteTimings());
+    chem_profiling["interp_r"] =
+        Rcpp::wrap(impl_->chemistry->GetWorkerInterpolationReadTimings());
+    chem_profiling["interp_g"] =
+        Rcpp::wrap(impl_->chemistry->GetWorkerInterpolationGatherTimings());
+    chem_profiling["interp_fc"] = Rcpp::wrap(
+        impl_->chemistry->GetWorkerInterpolationFunctionCallTimings());
+    chem_profiling["interp_calls"] =
+        Rcpp::wrap(impl_->chemistry->GetWorkerInterpolationCalls());
+    chem_profiling["interp_cached"] =
+        Rcpp::wrap(impl_->chemistry->GetWorkerPHTCacheHits());
   }
 
   Rcpp::List profiling;
@@ -274,8 +294,8 @@ void SimulationMaster::finalize() {
   R["setup"] = *impl_->rt_setup;
   R["setup$out_ext"] = params_.out_ext;
 
-  std::string r_vis_code =
-      "SaveRObj(x = profiling, path = paste0(out_dir, '/timings.', setup$out_ext));";
+  std::string r_vis_code = "SaveRObj(x = profiling, path = paste0(out_dir, "
+                           "'/timings.', setup$out_ext));";
   R.parseEval(r_vis_code);
 
   MSG("Done! Results are stored as R objects into <" + params_.out_dir +
