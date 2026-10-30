@@ -134,15 +134,17 @@ struct ChemistryWorker::Impl {
       map_copy = NamedVector<std::uint32_t>(key_names, coarse_signifs);
     }
 
-    auto key_indices =
+    auto pht_key_indices =
         parseDHTSpecies(map_copy, dht_->getKeyBuilder().getKeySpecies());
+    const auto &dht_key_indices = dht_->getKeyBuilder().getKeyIndices();
 
     const std::uint64_t pht_size =
         static_cast<std::uint64_t>(size_mb) * MB_FACTOR;
 
     pht_ = std::make_shared<PhtCache>(
         bucket_size, pht_size, min_entries, dht_->getDHTObject(), map_copy,
-        key_indices, prop_names_, params_->hooks, dht_->getCommunicator());
+        pht_key_indices, dht_key_indices, prop_names_, params_->hooks,
+        dht_->getCommunicator());
   }
 
   void workerProcessPkgs(uint32_t &iteration) {

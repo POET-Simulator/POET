@@ -14,6 +14,7 @@ struct PhtCache::Impl {
   std::uint32_t min_entries_needed_{5};
   NamedVector<std::uint32_t> coarse_signifs_;
   std::vector<std::int32_t> key_indices_;
+  std::vector<std::int32_t> dht_key_indices_;
   std::vector<std::string> prop_names_;
   InitialList::ChemistryHookFunctions hooks_;
 
@@ -21,7 +22,7 @@ struct PhtCache::Impl {
   CacheStats stats_{};
   std::uint32_t interpolations_{0};
   double interp_time_{0.0};
-  std::unordered_map<int, std::vector<std::int32_t>> to_calc_cache_;
+  std::unordered_map<int, std::vector<InterpolationEngine::Mapping>> to_calc_cache_;
 
   std::uint32_t input_count_{0};
   std::uint32_t output_count_{0};
@@ -29,16 +30,18 @@ struct PhtCache::Impl {
   Impl(std::uint32_t entries_per_bucket, std::uint64_t size_bytes,
        std::uint32_t min_entries_needed, DHT *source_dht,
        const NamedVector<std::uint32_t> &coarse_signifs,
-       const std::vector<std::int32_t> &key_indices,
+       const std::vector<std::int32_t> &pht_key_indices,
+       const std::vector<std::int32_t> &dht_key_indices,
        const std::vector<std::string> &prop_names,
        const InitialList::ChemistryHookFunctions &hooks,
        MPI_Comm comm)
       : min_entries_needed_(min_entries_needed),
         coarse_signifs_(coarse_signifs),
-        key_indices_(key_indices),
+        key_indices_(pht_key_indices),
+        dht_key_indices_(dht_key_indices.empty() ? pht_key_indices : dht_key_indices),
         prop_names_(prop_names),
         hooks_(hooks),
-        input_count_(static_cast<std::uint32_t>(key_indices.size())),
+        input_count_(static_cast<std::uint32_t>(dht_key_indices_.size())),
         output_count_(static_cast<std::uint32_t>(prop_names.size())) {
 
     const uint32_t key_size =
@@ -80,13 +83,15 @@ struct PhtCache::Impl {
 PhtCache::PhtCache(std::uint32_t entries_per_bucket, std::uint64_t size_bytes,
                    std::uint32_t min_entries_needed, DHT *source_dht,
                    const NamedVector<std::uint32_t> &coarse_signifs,
-                   const std::vector<std::int32_t> &key_indices,
+                   const std::vector<std::int32_t> &pht_key_indices,
+                   const std::vector<std::int32_t> &dht_key_indices,
                    const std::vector<std::string> &prop_names,
                    const InitialList::ChemistryHookFunctions &hooks,
                    MPI_Comm comm)
     : impl_(std::make_unique<Impl>(entries_per_bucket, size_bytes,
                                    min_entries_needed, source_dht,
-                                   coarse_signifs, key_indices, prop_names,
+                                   coarse_signifs, pht_key_indices,
+                                   dht_key_indices, prop_names,
                                    hooks, comm)) {}
 
 PhtCache::~PhtCache() = default;
@@ -190,13 +195,18 @@ void PhtCache::evaluateWorkPackage(WorkPackage &wp,
 
     const int cell_id = static_cast<int>(wp.input[wp_i][0]);
     if (!impl_->to_calc_cache_.contains(cell_id)) {
-      std::vector<std::int32_t> keep_indices;
-      for (std::size_t i = 0; i < impl_->key_indices_.size(); i++) {
-        if (!std::isnan(wp.input[wp_i][impl_->key_indices_[i]])) {
-          keep_indices.push_back(impl_->key_indices_[i]);
+      std::vector<InterpolationEngine::Mapping> keep_mapping;
+      for (std::size_t i = 0; i < impl_->dht_key_indices_.size(); i++) {
+        const auto prop_idx = impl_->dht_key_indices_[i];
+        if (prop_idx >= 0 &&
+            static_cast<std::size_t>(prop_idx) < wp.input[wp_i].size()) {
+          if (!std::isnan(wp.input[wp_i][prop_idx])) {
+            keep_mapping.push_back({static_cast<std::uint32_t>(i),
+                                    static_cast<std::uint32_t>(prop_idx)});
+          }
         }
       }
-      impl_->to_calc_cache_[cell_id] = keep_indices;
+      impl_->to_calc_cache_[cell_id] = std::move(keep_mapping);
     }
 
     double start_fc = MPI_Wtime();

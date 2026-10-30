@@ -37,7 +37,8 @@ public:
    * @param min_entries_needed Minimum gathering points required to attempt interpolation.
    * @param source_dht Underlying DHT instance for RMA data gathering.
    * @param coarse_signifs Significant digits for coarse spatial hashing.
-   * @param key_indices Index mapping into chemical property vector.
+   * @param pht_key_indices Index mapping of PHT coarse keys into the fine key vector.
+   * @param dht_key_indices Index mapping of DHT input key species into the field vector.
    * @param prop_names Names of chemical properties.
    * @param hooks Chemistry simulation hooks (e.g., R interp_pre / interp_post).
    * @param comm MPI communicator.
@@ -45,7 +46,8 @@ public:
   PhtCache(std::uint32_t entries_per_bucket, std::uint64_t size_bytes,
            std::uint32_t min_entries_needed, DHT *source_dht,
            const NamedVector<std::uint32_t> &coarse_signifs,
-           const std::vector<std::int32_t> &key_indices,
+           const std::vector<std::int32_t> &pht_key_indices,
+           const std::vector<std::int32_t> &dht_key_indices,
            const std::vector<std::string> &prop_names,
            const InitialList::ChemistryHookFunctions &hooks,
            MPI_Comm comm);
