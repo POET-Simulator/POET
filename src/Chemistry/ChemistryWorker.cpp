@@ -1,10 +1,11 @@
 #include "ChemistryWorker.hpp"
 
 #include "Base/RInsidePOET.hpp"
+#include "Chemistry/Surrogates/DHT/DhtCache.hpp"
+#include "Chemistry/Surrogates/PHT/PhtCache.hpp"
+#include "Chemistry/Surrogates/SurrogatePipeline.hpp"
 #include "PhreeqcMatrix.hpp"
 #include "PhreeqcRunner.hpp"
-#include "SurrogateModels/DHT_Wrapper.hpp"
-#include "SurrogateModels/Interpolation.hpp"
 #include "WorkDispatcher.hpp"
 
 #include <algorithm>
@@ -23,69 +24,6 @@ namespace poet {
 
 namespace {
 
-std::vector<double>
-inverseDistanceWeighting(const std::vector<std::int32_t> &to_calc,
-                         const std::vector<double> &from,
-                         const std::vector<std::vector<double>> &input,
-                         const std::vector<std::vector<double>> &output) {
-  std::vector<double> results = from;
-  const std::uint32_t data_set_n = input.size();
-  std::vector<std::vector<double>> rescaled(
-      to_calc.size(), std::vector<double>(data_set_n + 1));
-  std::vector<double> weights(data_set_n);
-
-  for (std::uint32_t key_comp_i = 0; key_comp_i < to_calc.size();
-       key_comp_i++) {
-    const auto output_comp_i = to_calc[key_comp_i];
-
-    for (std::uint32_t point_i = 0; point_i < data_set_n; point_i++) {
-      rescaled[key_comp_i][point_i] = input[point_i][key_comp_i];
-    }
-    rescaled[key_comp_i][data_set_n] = from[output_comp_i];
-
-    const double min = *std::min_element(rescaled[key_comp_i].begin(),
-                                         rescaled[key_comp_i].end());
-    const double max = *std::max_element(rescaled[key_comp_i].begin(),
-                                         rescaled[key_comp_i].end());
-
-    for (std::uint32_t point_i = 0; point_i < data_set_n; point_i++) {
-      rescaled[key_comp_i][point_i] =
-          ((max - min) != 0
-               ? (rescaled[key_comp_i][point_i] - min) / (max - min)
-               : 0.0);
-    }
-    rescaled[key_comp_i][data_set_n] =
-        ((max - min) != 0 ? (from[output_comp_i] - min) / (max - min) : 0.0);
-  }
-
-  double inv_sum = 0.0;
-  for (std::uint32_t point_i = 0; point_i < data_set_n; point_i++) {
-    double distance = 0.0;
-    for (std::uint32_t key_comp_i = 0; key_comp_i < to_calc.size();
-         key_comp_i++) {
-      distance += std::pow(
-          rescaled[key_comp_i][point_i] - rescaled[key_comp_i][data_set_n], 2);
-    }
-    weights[point_i] = distance != 0.0 ? 1.0 / std::sqrt(distance) : 0.0;
-    inv_sum += weights[point_i];
-  }
-
-  for (std::uint32_t key_comp_i = 0; key_comp_i < to_calc.size();
-       key_comp_i++) {
-    const auto output_comp_i = to_calc[key_comp_i];
-    double key_delta = 0.0;
-    for (std::uint32_t j = 0; j < data_set_n; j++) {
-      key_delta += weights[j] * output[j][output_comp_i];
-    }
-    if (inv_sum != 0.0) {
-      key_delta /= inv_sum;
-    }
-    results[output_comp_i] = from[output_comp_i] + key_delta;
-  }
-
-  return results;
-}
-
 inline std::vector<std::int32_t>
 parseDHTSpecies(const NamedVector<std::uint32_t> &key_species,
                 const std::vector<std::string> &to_compare) {
@@ -95,7 +33,7 @@ parseDHTSpecies(const NamedVector<std::uint32_t> &key_species,
   for (const auto &species : key_species.getNames()) {
     auto it = std::find(to_compare.begin(), to_compare.end(), species);
     if (it == to_compare.end()) {
-      species_indices.push_back(DHT_Wrapper::DHT_KEY_INPUT_CUSTOM);
+      species_indices.push_back(-1);
       continue;
     }
     species_indices.push_back(static_cast<int32_t>(it - to_compare.begin()));
@@ -130,8 +68,9 @@ struct ChemistryWorker::Impl {
   std::vector<uint32_t> interp_calls_;
 
   std::unique_ptr<PhreeqcRunner> pqc_runner_;
-  DHT_Wrapper *dht_{nullptr};
-  std::unique_ptr<InterpolationModule> interp_;
+  std::shared_ptr<DhtCache> dht_;
+  std::shared_ptr<PhtCache> pht_;
+  std::unique_ptr<SurrogatePipeline> surrogates_;
   std::unique_ptr<InitialList::ChemistryInit> params_;
 
   explicit Impl(MPI_Comm comm) : comm_(comm) {
@@ -143,12 +82,7 @@ struct ChemistryWorker::Impl {
     }
   }
 
-  ~Impl() {
-    if (dht_) {
-      delete dht_;
-      dht_ = nullptr;
-    }
-  }
+  ~Impl() = default;
 
   void initializeDHT(uint32_t size_mb,
                      const NamedVector<std::uint32_t> &key_species,
@@ -159,23 +93,22 @@ struct ChemistryWorker::Impl {
 
     auto map_copy = key_species;
     if (key_species.empty()) {
-      std::vector<std::uint32_t> default_signif(
-          prop_count_, DHT_Wrapper::DHT_KEY_SIGNIF_DEFAULT);
+      std::vector<std::uint32_t> default_signif(prop_count_, 5);
       map_copy = NamedVector<std::uint32_t>(prop_names_, default_signif);
     }
 
-    auto key_indices = parseDHTSpecies(key_species, prop_names_);
-    if (dht_) {
-      delete dht_;
-      dht_ = nullptr;
-    }
+    KeyBuilder key_builder(map_copy.getNames(), prop_names_,
+                           map_copy.getValues(), base_totals_, has_het_ids);
+
+    RateTransformer rate_transformer(key_builder.getKeyIndices(), prop_count_,
+                                     interp_enabled_);
 
     const std::uint64_t dht_size =
         static_cast<std::uint64_t>(size_mb) * MB_FACTOR;
-    dht_ = new DHT_Wrapper(dht_comm, dht_size, map_copy, key_indices,
-                           prop_names_, params_->hooks, prop_count_,
-                           interp_enabled_, has_het_ids);
-    dht_->setBaseTotals(base_totals_[0], base_totals_[1]);
+
+    dht_ = std::make_shared<DhtCache>(
+        dht_comm, dht_size, std::move(key_builder), std::move(rate_transformer),
+        prop_count_, prop_names_, params_->hooks);
   }
 
   void initializeInterp(uint32_t bucket_size, uint32_t size_mb,
@@ -188,30 +121,28 @@ struct ChemistryWorker::Impl {
     auto map_copy = key_species;
 
     if (key_species.empty()) {
-      map_copy = dht_->getKeySpecies();
-      for (std::size_t i = 0; i < map_copy.size(); i++) {
+      const auto &key_names = dht_->getKeyBuilder().getKeySpecies();
+      const auto &key_signifs = dht_->getKeyBuilder().getSignifVector();
+      std::vector<std::uint32_t> coarse_signifs(key_signifs.size());
+      for (std::size_t i = 0; i < key_signifs.size(); i++) {
         const std::uint32_t signif =
-            static_cast<std::uint32_t>(map_copy[i]) -
-            (map_copy[i] > InterpolationModule::COARSE_DIFF
-                 ? InterpolationModule::COARSE_DIFF
-                 : 0);
-        map_copy[i] = signif;
+            (key_signifs[i] > PhtCache::COARSE_DIFF)
+                ? (key_signifs[i] - PhtCache::COARSE_DIFF)
+                : 0;
+        coarse_signifs[i] = signif;
       }
+      map_copy = NamedVector<std::uint32_t>(key_names, coarse_signifs);
     }
 
     auto key_indices =
-        parseDHTSpecies(map_copy, dht_->getKeySpecies().getNames());
-    if (interp_) {
-      interp_.reset();
-    }
+        parseDHTSpecies(map_copy, dht_->getKeyBuilder().getKeySpecies());
 
     const std::uint64_t pht_size =
         static_cast<std::uint64_t>(size_mb) * MB_FACTOR;
 
-    interp_ = std::make_unique<poet::InterpolationModule>(
-        bucket_size, pht_size, min_entries, *dht_, map_copy, key_indices,
-        prop_names_, params_->hooks);
-    interp_->setInterpolationFunction(inverseDistanceWeighting);
+    pht_ = std::make_shared<PhtCache>(
+        bucket_size, pht_size, min_entries, dht_->getDHTObject(), map_copy,
+        key_indices, prop_names_, params_->hooks, dht_->getCommunicator());
   }
 
   void workerProcessPkgs(uint32_t &iteration) {
@@ -265,19 +196,11 @@ struct ChemistryWorker::Impl {
     WorkPackage s_curr_wp(meta.wp_size);
     s_curr_wp.input = std::move(cells);
 
-    if (dht_enabled_ || interp_enabled_) {
-      dht_->prepareKeys(s_curr_wp.input, dt);
-    }
-
-    if (dht_enabled_) {
+    if (surrogates_) {
       double dht_get_start = MPI_Wtime();
-      dht_->checkDHT(s_curr_wp);
+      surrogates_->evaluatePackage(s_curr_wp, dt);
       double dht_get_end = MPI_Wtime();
       timings_.dht_get += dht_get_end - dht_get_start;
-    }
-
-    if (interp_enabled_) {
-      interp_->tryInterpolation(s_curr_wp);
     }
 
     if (ai_surrogate_enabled_) {
@@ -303,14 +226,10 @@ struct ChemistryWorker::Impl {
     MPI_Isend(mpi_buffer.data(), result_count, MPI_DOUBLE, 0, LOOP_WORK,
               comm_, &send_req);
 
-    if (dht_enabled_ || interp_enabled_) {
+    if (surrogates_) {
       double dht_fill_start = MPI_Wtime();
-      dht_->fillDHT(s_curr_wp);
+      surrogates_->commitPackage(s_curr_wp, dt);
       double dht_fill_end = MPI_Wtime();
-
-      if (interp_enabled_) {
-        interp_->writePairs();
-      }
       timings_.dht_fill += dht_fill_end - dht_fill_start;
     }
 
@@ -344,9 +263,9 @@ struct ChemistryWorker::Impl {
   void workerPostIter(MPI_Status & /* probe_status */, uint32_t iteration) {
     MPI_Recv(nullptr, 0, MPI_DOUBLE, 0, LOOP_END, comm_, MPI_STATUS_IGNORE);
 
-    if (dht_enabled_) {
-      dht_hits_.push_back(dht_->getHits());
-      dht_evictions_.push_back(dht_->getEvictions());
+    if (dht_enabled_ && dht_) {
+      dht_hits_.push_back(static_cast<uint32_t>(dht_->getHits()));
+      dht_evictions_.push_back(static_cast<uint32_t>(dht_->getEvictions()));
       dht_->resetCounter();
 
       if (dht_snaps_type_ == DHT_SNAPS_ITEREND) {
@@ -354,25 +273,33 @@ struct ChemistryWorker::Impl {
       }
     }
 
-    if (interp_enabled_) {
+    if (interp_enabled_ && pht_) {
       std::stringstream out;
-      interp_calls_.push_back(interp_->getInterpolationCount());
-      interp_->resetCounter();
-      interp_->writePHTStats();
+      interp_calls_.push_back(pht_->getInterpolationCount());
+      pht_->resetCounter();
+      if (pht_->getDHTObject()) {
+        DHT_print_statistics(pht_->getDHTObject());
+      }
       if (dht_snaps_type_ == DHT_SNAPS_ITEREND) {
         out << dht_file_out_dir_ << "/iter_" << std::setfill('0')
             << std::setw(file_pad_) << iteration << ".pht";
-        interp_->dumpPHTState(out.str());
+        if (pht_->getDHTObject()) {
+          DHT_to_file(pht_->getDHTObject(), out.str().c_str());
+        }
       }
 
-      const auto max_mean_idx =
-          DHT_get_used_idx_factor(interp_->getDHTObject(), 1);
+      if (pht_->getDHTObject()) {
+        const auto max_mean_idx =
+            DHT_get_used_idx_factor(pht_->getDHTObject(), 1);
 
-      if (max_mean_idx >= 2) {
-        DHT_flush(interp_->getDHTObject());
-        DHT_flush(dht_->getDHT());
-        if (comm_rank_ == 2) {
-          std::cout << "Flushed both DHT and PHT!\n\n";
+        if (max_mean_idx >= 2) {
+          DHT_flush(pht_->getDHTObject());
+          if (dht_ && dht_->getDHTObject()) {
+            DHT_flush(dht_->getDHTObject());
+          }
+          if (comm_rank_ == 2) {
+            std::cout << "Flushed both DHT and PHT!\n\n";
+          }
         }
       }
     }
@@ -384,19 +311,23 @@ struct ChemistryWorker::Impl {
     if (dht_enabled_ && dht_snaps_type_ >= DHT_SNAPS_ITEREND) {
       workerWriteDHTDump(iteration);
     }
-    if (interp_enabled_ && dht_snaps_type_ >= DHT_SNAPS_ITEREND) {
+    if (interp_enabled_ && dht_snaps_type_ >= DHT_SNAPS_ITEREND && pht_ &&
+        pht_->getDHTObject()) {
       std::stringstream out;
       out << dht_file_out_dir_ << "/iter_" << std::setfill('0')
           << std::setw(file_pad_) << iteration << ".pht";
-      interp_->dumpPHTState(out.str());
+      DHT_to_file(pht_->getDHTObject(), out.str().c_str());
     }
   }
 
   void workerWriteDHTDump(uint32_t iteration) {
+    if (!dht_) {
+      return;
+    }
     std::stringstream out;
     out << dht_file_out_dir_ << "/iter_" << std::setfill('0')
         << std::setw(file_pad_) << iteration << ".dht";
-    int res = dht_->tableToFile(out.str().c_str());
+    int res = dht_->tableToFile(out.str());
     if (res != DHT_SUCCESS && comm_rank_ == 2) {
       std::cerr
           << "CPP: Worker: Error in writing current state of DHT to file.\n";
@@ -425,22 +356,22 @@ struct ChemistryWorker::Impl {
                  comm_);
       break;
     case WORKER_IP_WRITE: {
-      double val = interp_ ? interp_->getPHTWriteTime() : 0.0;
+      double val = pht_ ? pht_->getPHTWriteTime() : 0.0;
       MPI_Gather(&val, 1, MPI_DOUBLE, nullptr, 1, MPI_DOUBLE, 0, comm_);
       break;
     }
     case WORKER_IP_READ: {
-      double val = interp_ ? interp_->getPHTReadTime() : 0.0;
+      double val = pht_ ? pht_->getPHTReadTime() : 0.0;
       MPI_Gather(&val, 1, MPI_DOUBLE, nullptr, 1, MPI_DOUBLE, 0, comm_);
       break;
     }
     case WORKER_IP_GATHER: {
-      double val = interp_ ? interp_->getDHTGatherTime() : 0.0;
+      double val = pht_ ? pht_->getDHTGatherTime() : 0.0;
       MPI_Gather(&val, 1, MPI_DOUBLE, nullptr, 1, MPI_DOUBLE, 0, comm_);
       break;
     }
     case WORKER_IP_FCALL: {
-      double val = interp_ ? interp_->getInterpolationTime() : 0.0;
+      double val = pht_ ? pht_->getInterpolationTime() : 0.0;
       MPI_Gather(&val, 1, MPI_DOUBLE, nullptr, 1, MPI_DOUBLE, 0, comm_);
       break;
     }
@@ -483,7 +414,7 @@ struct ChemistryWorker::Impl {
       break;
     case WORKER_PHT_HITS: {
       std::vector<std::uint32_t> input =
-          interp_ ? interp_->getPHTLocalCacheHits() : std::vector<uint32_t>{};
+          pht_ ? pht_->getLocalCacheHits() : std::vector<uint32_t>{};
       reduce_and_send(input, WORKER_PHT_HITS);
       break;
     }
@@ -529,6 +460,11 @@ void ChemistryWorker::setupSurrogates(const SurrogateSetup &setup) {
                             setup.interp_min_entries,
                             impl_->params_->interp_species);
   }
+
+  impl_->surrogates_ = std::make_unique<SurrogatePipeline>(
+      (impl_->dht_enabled_ || impl_->interp_enabled_) ? impl_->dht_ : nullptr,
+      impl_->interp_enabled_ ? impl_->pht_ : nullptr, nullptr,
+      impl_->dht_enabled_);
 }
 
 void ChemistryWorker::runLoop() {

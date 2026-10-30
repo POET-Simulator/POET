@@ -1,9 +1,6 @@
-#include "Interpolation.hpp"
+#include "ProximityHashTable.hpp"
 
-#include "DHT_Wrapper.hpp"
-#include "HashFunctions.hpp"
-#include "LookupKey.hpp"
-#include "Rounding.hpp"
+#include "Chemistry/Surrogates/DHT/HashFunctions.hpp"
 
 #include <cassert>
 #include <cstddef>
@@ -12,10 +9,6 @@
 #include <memory>
 #include <unordered_set>
 #include <vector>
-
-extern "C" {
-#include "DHT.h"
-}
 
 namespace poet {
 
@@ -34,8 +27,14 @@ ProximityHashTable::ProximityHashTable(uint32_t key_size, uint32_t data_size,
 
   bucket_store = new char[data_size];
 
-  uint32_t buckets_per_process =
-      static_cast<std::uint32_t>(size_per_process / (data_size + key_size));
+  uint32_t buckets_per_process = 1000;
+  if (data_size + key_size > 0) {
+    buckets_per_process =
+        static_cast<std::uint32_t>(size_per_process / (data_size + key_size));
+  }
+  if (buckets_per_process == 0) {
+    buckets_per_process = 1000;
+  }
 
   this->prox_ht = DHT_create(communicator, buckets_per_process, data_size,
                              key_size, &poet::Murmur2_64A);
@@ -83,25 +82,15 @@ int ProximityHashTable::PHT_callback_function(int in_data_size, void *in_data,
 
 void ProximityHashTable::writeLocationToPHT(LookupKey key,
                                             DHT_Location location) {
-
   double start = MPI_Wtime();
 
-  // if (localCache[key].first) {
-  //   return;
-  // }
-
-  int ret_val;
-
+  int ret_val = 0;
   int status = DHT_write_accumulate(prox_ht, key.data(), sizeof(location),
                                     &location, NULL, NULL, &ret_val);
 
   if (status == DHT_WRITE_SUCCESS_WITH_EVICTION) {
     this->dht_evictions++;
   }
-
-  // if (ret_val == INTERP_CB_FULL) {
-  //   localCache(key, {});
-  // }
 
   this->pht_write_t += MPI_Wtime() - start;
 }
@@ -171,15 +160,12 @@ inline bool
 ProximityHashTable::similarityCheck(const LookupKey &fine,
                                     const LookupKey &coarse,
                                     const std::vector<uint32_t> &signif) {
-
   PHT_Rounder rounder;
-
-  for (int i = 0; i < signif.size(); i++) {
+  for (std::size_t i = 0; i < signif.size(); i++) {
     if (!(rounder.round(fine[i], signif[i]) == coarse[i])) {
       return false;
     }
   }
-
   return true;
 }
 
@@ -188,10 +174,9 @@ ProximityHashTable::convertKeysFromDHT(Lookup_Keyelement *keys_in,
                                        std::uint32_t key_size) {
   std::vector<double> output(key_size);
   DHT_Rounder rounder;
-  for (int i = 0; i < key_size; i++) {
+  for (std::size_t i = 0; i < key_size; i++) {
     output[i] = rounder.convert(keys_in[i]);
   }
-
   return output;
 }
 
@@ -200,7 +185,6 @@ void ProximityHashTable::Cache::operator()(const LookupKey &key,
   const auto elemIt = this->find(key);
 
   if (elemIt == this->end()) {
-
     if (this->free_mem < 0) {
       const LookupKey &to_del = this->lru_queue.back();
       const auto elem_d = this->find(to_del);
@@ -239,16 +223,17 @@ static int PHT_increment_counter(int in_data_size, void *in_data,
   std::uint64_t *counter = reinterpret_cast<std::uint64_t *>(
       start + out_data_size - sizeof(std::uint64_t));
   *counter += 1;
-
   return 0;
 }
 
 void ProximityHashTable::incrementReadCounter(const LookupKey &key) {
   auto *old_func_ptr = this->prox_ht->accumulate_callback;
   DHT_set_accumulate_callback(prox_ht, PHT_increment_counter);
-  int ret, dummy;
+  int ret = 0;
   DHT_write_accumulate(prox_ht, key.data(), 0, NULL, NULL, NULL, &ret);
   DHT_set_accumulate_callback(prox_ht, old_func_ptr);
 }
 #endif
+
 } // namespace poet
+

@@ -1,6 +1,6 @@
 #include <gtest/gtest.h>
 
-#include <Chemistry/SurrogateModels/Rounding.hpp>
+#include <Chemistry/Surrogates/Keys/Rounding.hpp>
 
 TEST(RoundingTest, ExpPosSigPos) {
   constexpr int signif = 3;

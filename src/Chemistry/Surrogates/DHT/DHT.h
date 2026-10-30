@@ -31,6 +31,10 @@
 #ifndef DHT_H
 #define DHT_H
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #include <mpi.h>
 #include <stdint.h>
 
@@ -291,5 +295,9 @@ extern int DHT_print_statistics(DHT *table);
 extern float DHT_get_used_idx_factor(DHT *table, int with_reset);
 
 extern int DHT_flush(DHT *table);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* DHT_H */

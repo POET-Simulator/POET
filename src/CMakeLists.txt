@@ -22,12 +22,16 @@ add_library(POETLib
   Chemistry/WorkDispatcher.cpp
   Chemistry/ChemistryMaster.cpp
   Chemistry/ChemistryWorker.cpp
-  Chemistry/SurrogateModels/DHT_Wrapper.cpp
-  Chemistry/SurrogateModels/DHT.c
-  Chemistry/SurrogateModels/HashFunctions.cpp
-  Chemistry/SurrogateModels/InterpolationModule.cpp
-  Chemistry/SurrogateModels/ProximityHashTable.cpp
   Chemistry/Surrogates/AiSurrogateHook.cpp
+  Chemistry/Surrogates/Keys/KeyBuilder.cpp
+  Chemistry/Surrogates/Transformations/RateTransformer.cpp
+  Chemistry/Surrogates/DHT/DHT.c
+  Chemistry/Surrogates/DHT/HashFunctions.cpp
+  Chemistry/Surrogates/DHT/DhtCache.cpp
+  Chemistry/Surrogates/Interpolation/InterpolationEngine.cpp
+  Chemistry/Surrogates/PHT/ProximityHashTable.cpp
+  Chemistry/Surrogates/PHT/PhtCache.cpp
+  Chemistry/Surrogates/SurrogatePipeline.cpp
 )
 
 set(POET_TUG_APPROACH "Implicit" CACHE STRING "tug numerical approach to use")
@@ -48,30 +52,6 @@ target_link_libraries(
   PUBLIC MPI::MPI_C
   PUBLIC CLI11::CLI11
 )
-
-# add_library(poetlib
-#   Base/Grid.cpp
-#   Base/SimParams.cpp
-#   Chemistry/ChemistryModule.cpp
-#   Chemistry/MasterFunctions.cpp 
-#   Chemistry/WorkerFunctions.cpp 
-#   Chemistry/SurrogateModels/DHT_Wrapper.cpp 
-#   Chemistry/SurrogateModels/DHT.c 
-#   Chemistry/SurrogateModels/HashFunctions.cpp 
-#   Chemistry/SurrogateModels/InterpolationModule.cpp 
-#   Chemistry/SurrogateModels/ProximityHashTable.cpp
-#   Transport/DiffusionModule.cpp
-# )
-
-# target_link_libraries(poetlib PUBLIC
-#   DataStructures
-#   Init
-#   MPI::MPI_C 
-#   ${MATH_LIBRARY} 
-#   RRuntime 
-#   PhreeqcRM
-#   tug
-# )
 
 target_compile_definitions(POETLib PUBLIC STRICT_R_HEADERS OMPI_SKIP_MPICXX)
 
