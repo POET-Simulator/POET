@@ -1,5 +1,7 @@
 grid_def <- matrix(c(2, 3), nrow = 2, ncol = 5)
 
+set.seed(42)
+
 # Define grid configuration for POET model
 grid_setup <- list(
     pqc_in_file = "./barite_het.pqi",
