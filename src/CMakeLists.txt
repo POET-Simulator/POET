@@ -20,10 +20,8 @@ add_library(POETLib
   DataStructures/Field.cpp
   Transport/DiffusionModule.cpp
   Chemistry/WorkDispatcher.cpp
+  Chemistry/ChemistryMaster.cpp
   Chemistry/ChemistryWorker.cpp
-  Chemistry/ChemistryModule.cpp
-  Chemistry/MasterFunctions.cpp
-  Chemistry/WorkerFunctions.cpp
   Chemistry/SurrogateModels/DHT_Wrapper.cpp
   Chemistry/SurrogateModels/DHT.c
   Chemistry/SurrogateModels/HashFunctions.cpp

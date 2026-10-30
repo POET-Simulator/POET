@@ -16,7 +16,7 @@ namespace poet {
  * SimulationMaster encapsulates the entire execution flow on the MPI root node.
  * It coordinates:
  * - Domain grid and species initialization via InitialList.
- * - Instantiation of physical transport (DiffusionModule) and geochemical reactions (ChemistryModule).
+ * - Instantiation of physical transport (DiffusionModule) and geochemical reactions (ChemistryMaster).
  * - Central state encapsulation through SimulationState.
  * - Iteration progression using SimulationLoop.
  * - Hook notifications for AI surrogate inference/training and periodic snapshot exports.

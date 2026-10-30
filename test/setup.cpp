@@ -1,7 +1,22 @@
 #include <Base/RInsidePOET.hpp>
 #include <gtest/gtest.h>
+#include <mpi.h>
 
 int main(int argc, char **argv) {
+  int initialized = 0;
+  MPI_Initialized(&initialized);
+  if (!initialized) {
+    MPI_Init(&argc, &argv);
+  }
+
   ::testing::InitGoogleTest(&argc, argv);
-  return RUN_ALL_TESTS();
+  int res = RUN_ALL_TESTS();
+
+  int finalized = 0;
+  MPI_Finalized(&finalized);
+  if (!finalized) {
+    MPI_Finalize();
+  }
+
+  return res;
 }

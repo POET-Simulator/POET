@@ -2,9 +2,102 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <iostream>
 #include <numeric>
 
 namespace poet {
+
+namespace {
+
+struct WorkerInfo {
+  char has_work{0};
+  double *send_addr{nullptr};
+};
+
+inline void printProgressbar(int count_pkgs, int n_wp, int barWidth = 70) {
+  double progress = static_cast<double>(count_pkgs + 1) / n_wp;
+  std::cout << "[";
+  int pos = static_cast<int>(barWidth * progress);
+  for (int i = 0; i < barWidth; ++i) {
+    if (i < pos)
+      std::cout << "=";
+    else if (i == pos)
+      std::cout << ">";
+    else
+      std::cout << " ";
+  }
+  std::cout << "] " << static_cast<int>(progress * 100.0) << " %\r";
+  std::cout.flush();
+}
+
+void sendPkgs(MPI_Comm comm, int comm_size, std::vector<WorkerInfo> &w_list,
+              const double *&work_pointer, int &pkg_to_send, int &count_pkgs,
+              int &free_workers, double dt, uint32_t iteration, double sim_time,
+              uint32_t prop_count,
+              const std::vector<uint32_t> &wp_sizes_vector) {
+  for (int p = 0; p < comm_size - 1; p++) {
+    if (w_list[p].has_work == 0 && pkg_to_send > 0) {
+      const uint32_t local_wp_size = wp_sizes_vector[count_pkgs];
+      const uint32_t wp_start_index = std::accumulate(
+          wp_sizes_vector.begin(), wp_sizes_vector.begin() + count_pkgs, 0u);
+      count_pkgs++;
+
+      w_list[p].send_addr = const_cast<double *>(work_pointer);
+      const uint32_t end_of_wp = local_wp_size * prop_count;
+
+      WorkPackageMetadata meta;
+      meta.wp_size = local_wp_size;
+      meta.iteration = iteration;
+      meta.dt = dt;
+      meta.sim_time = sim_time;
+      meta.start_index = wp_start_index;
+
+      std::vector<double> send_buffer = WorkDispatcher::packBuffer(
+          work_pointer, local_wp_size, prop_count, meta);
+
+      work_pointer += end_of_wp;
+
+      MPI_Send(send_buffer.data(), static_cast<int>(send_buffer.size()),
+               MPI_DOUBLE, p + 1, LOOP_WORK, comm);
+
+      w_list[p].has_work = 1;
+      free_workers--;
+      pkg_to_send -= 1;
+    }
+  }
+}
+
+void recvPkgs(MPI_Comm comm, std::vector<WorkerInfo> &w_list, int &pkg_to_recv,
+              bool to_send, int &free_workers, double &idle_time) {
+  int need_to_receive = 1;
+
+  while (need_to_receive && pkg_to_recv > 0) {
+    MPI_Status probe_status;
+    if (to_send && free_workers > 0) {
+      MPI_Iprobe(MPI_ANY_SOURCE, LOOP_WORK, comm, &need_to_receive,
+                 &probe_status);
+    } else {
+      double idle_a = MPI_Wtime();
+      MPI_Probe(MPI_ANY_SOURCE, LOOP_WORK, comm, &probe_status);
+      double idle_b = MPI_Wtime();
+      idle_time += idle_b - idle_a;
+      need_to_receive = 1;
+    }
+
+    if (need_to_receive) {
+      int p = probe_status.MPI_SOURCE;
+      int size = 0;
+      MPI_Get_count(&probe_status, MPI_DOUBLE, &size);
+      MPI_Recv(w_list[p - 1].send_addr, size, MPI_DOUBLE, p, LOOP_WORK, comm,
+               MPI_STATUS_IGNORE);
+      w_list[p - 1].has_work = 0;
+      pkg_to_recv -= 1;
+      free_workers++;
+    }
+  }
+}
+
+} // namespace
 
 WorkDispatcher::WorkDispatcher(uint32_t default_wp_size, MPI_Comm comm)
     : default_wp_size_(default_wp_size), comm_(comm) {}
@@ -170,6 +263,72 @@ bool WorkDispatcher::unpackBuffer(const std::vector<double> &buffer,
   }
 
   return true;
+}
+
+DispatchTimings WorkDispatcher::dispatch(Field &chem_field, double dt,
+                                         uint32_t iteration, double sim_time,
+                                         bool print_progress) {
+  DispatchTimings timings;
+  int comm_size = 1;
+  MPI_Comm_size(comm_, &comm_size);
+
+  const uint32_t n_cells = chem_field.GetRequestedVecSize();
+  const uint32_t prop_count = chem_field.GetProps().size();
+  const auto wp_sizes = calculatePackageSizes(n_cells, default_wp_size_);
+
+  if (comm_size <= 1 || wp_sizes.empty()) {
+    return timings;
+  }
+
+  double seq_a = MPI_Wtime();
+  std::vector<double> mpi_buffer =
+      shuffleField(chem_field.AsVector(), n_cells, prop_count, wp_sizes.size());
+  double seq_b = MPI_Wtime();
+  timings.sequential_time += seq_b - seq_a;
+
+  int pkg_to_send = static_cast<int>(wp_sizes.size());
+  int pkg_to_recv = static_cast<int>(wp_sizes.size());
+  int free_workers = comm_size - 1;
+  int count_pkgs = 0;
+
+  const double *work_pointer = mpi_buffer.data();
+  std::vector<WorkerInfo> worker_list(comm_size - 1);
+
+  double loop_start = MPI_Wtime();
+
+  while (pkg_to_recv > 0) {
+    if (print_progress) {
+      printProgressbar(count_pkgs, static_cast<int>(wp_sizes.size()));
+    }
+    if (pkg_to_send > 0) {
+      sendPkgs(comm_, comm_size, worker_list, work_pointer, pkg_to_send,
+               count_pkgs, free_workers, dt, iteration, sim_time, prop_count,
+               wp_sizes);
+    }
+    recvPkgs(comm_, worker_list, pkg_to_recv, pkg_to_send > 0, free_workers,
+             timings.idle_time);
+  }
+
+  if (print_progress) {
+    std::cout << std::endl;
+  }
+
+  // Advise workers to end chemistry iteration
+  for (int i = 1; i < comm_size; ++i) {
+    MPI_Send(nullptr, 0, MPI_DOUBLE, i, LOOP_END, comm_);
+  }
+
+  double loop_end = MPI_Wtime();
+  timings.send_recv_time += loop_end - loop_start;
+
+  double seq_c = MPI_Wtime();
+  std::vector<double> out_vec(mpi_buffer.size());
+  unshuffleField(mpi_buffer, n_cells, prop_count, wp_sizes.size(), out_vec);
+  chem_field = out_vec;
+  double seq_d = MPI_Wtime();
+  timings.sequential_time += seq_d - seq_c;
+
+  return timings;
 }
 
 } // namespace poet

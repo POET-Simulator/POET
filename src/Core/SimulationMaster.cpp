@@ -2,7 +2,7 @@
 
 #include "Base/Macros.hpp"
 #include "Base/RInsidePOET.hpp"
-#include "Chemistry/ChemistryModule.hpp"
+#include "Chemistry/ChemistryMaster.hpp"
 #include "Chemistry/Surrogates/AiSurrogateHook.hpp"
 #include "Core/ISimulationHook.hpp"
 #include "Core/SimulationLoop.hpp"
@@ -20,7 +20,7 @@ namespace poet {
 
 struct SimulationMaster::Impl {
   std::unique_ptr<InitialList> init_list;
-  std::unique_ptr<ChemistryModule> chemistry;
+  std::unique_ptr<ChemistryMaster> chemistry;
   std::unique_ptr<DiffusionModule> diffusion;
   std::unique_ptr<SimulationState> state;
   std::unique_ptr<SimulationLoop> loop;
@@ -54,11 +54,11 @@ void SimulationMaster::initialize(const RuntimeParameters &params) {
 
   MPI_Barrier(comm_);
 
-  impl_->chemistry = std::make_unique<ChemistryModule>(
+  impl_->chemistry = std::make_unique<ChemistryMaster>(
       params.work_package_size, impl_->init_list->getChemistryInit(), comm_);
 
   Field grid = impl_->init_list->getInitialGrid();
-  const ChemistryModule::SurrogateSetup surr_setup = {
+  const SurrogateSetup surr_setup = {
       detail::bcastSpeciesNames(grid, 0, comm_),
       detail::bcastBaseTotals(grid, 0, comm_),
       detail::bcastHasID(grid, 0, comm_),

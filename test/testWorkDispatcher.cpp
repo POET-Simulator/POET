@@ -184,3 +184,11 @@ TEST(ChemistryWorkerTest, BasicProperties) {
   worker.setAiValidityVector(validity);
   EXPECT_EQ(worker.getAiValidityVector(), validity);
 }
+
+TEST(WorkDispatcherTest, DispatchSingleRankNoWorkers) {
+  WorkDispatcher dispatcher(50, MPI_COMM_SELF);
+  Field field(4, {1.0, 2.0, 3.0, 4.0}, {"A"});
+  auto timings = dispatcher.dispatch(field, 0.1, 1, 0.0);
+  EXPECT_DOUBLE_EQ(timings.idle_time, 0.0);
+  EXPECT_DOUBLE_EQ(timings.send_recv_time, 0.0);
+}

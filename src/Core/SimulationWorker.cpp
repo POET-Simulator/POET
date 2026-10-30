@@ -1,7 +1,7 @@
 #include "SimulationWorker.hpp"
 
 #include "Base/RInsidePOET.hpp"
-#include "Chemistry/ChemistryModule.hpp"
+#include "Chemistry/ChemistryWorker.hpp"
 #include "Core/SurrogateSetupHelper.hpp"
 #include "Init/InitialList.hpp"
 
@@ -11,7 +11,7 @@ namespace poet {
 
 struct SimulationWorker::Impl {
   std::unique_ptr<InitialList> init_list;
-  std::unique_ptr<ChemistryModule> chemistry;
+  std::unique_ptr<ChemistryWorker> chemistry;
 };
 
 SimulationWorker::SimulationWorker(MPI_Comm comm)
@@ -28,11 +28,11 @@ void SimulationWorker::initialize(const RuntimeParameters &params) {
 
   MPI_Barrier(comm_);
 
-  impl_->chemistry = std::make_unique<ChemistryModule>(
-      params.work_package_size, impl_->init_list->getChemistryInit(), comm_);
+  impl_->chemistry = std::make_unique<ChemistryWorker>(comm_);
+  impl_->chemistry->initialize(impl_->init_list->getChemistryInit());
 
   Field dummy_grid;
-  const ChemistryModule::SurrogateSetup surr_setup = {
+  const SurrogateSetup surr_setup = {
       detail::bcastSpeciesNames(dummy_grid, 0, comm_),
       detail::bcastBaseTotals(dummy_grid, 0, comm_),
       detail::bcastHasID(dummy_grid, 0, comm_),
@@ -46,12 +46,12 @@ void SimulationWorker::initialize(const RuntimeParameters &params) {
       params.interp_min_entries,
       params.use_ai_surrogate};
 
-  impl_->chemistry->masterEnableSurrogates(surr_setup);
+  impl_->chemistry->setupSurrogates(surr_setup);
 }
 
 void SimulationWorker::run() {
   if (impl_->chemistry) {
-    impl_->chemistry->WorkerLoop();
+    impl_->chemistry->runLoop();
   }
 }
 
