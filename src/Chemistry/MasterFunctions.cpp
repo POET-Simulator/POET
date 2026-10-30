@@ -1,9 +1,11 @@
 #include "ChemistryModule.hpp"
+#include "WorkDispatcher.hpp"
 
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <mpi.h>
+#include <numeric>
 #include <vector>
 
 std::vector<uint32_t>
@@ -159,54 +161,6 @@ std::vector<uint32_t> poet::ChemistryModule::GetWorkerPHTCacheHits() const {
   return ret;
 }
 
-inline std::vector<int> shuffleVector(const std::vector<int> &in_vector,
-                                      uint32_t size_per_prop,
-                                      uint32_t wp_count) {
-  std::vector<int> out_buffer(in_vector.size());
-  uint32_t write_i = 0;
-  for (uint32_t i = 0; i < wp_count; i++) {
-    for (uint32_t j = i; j < size_per_prop; j += wp_count) {
-      out_buffer[write_i] = in_vector[j];
-      write_i++;
-    }
-  }
-  return out_buffer;
-}
-
-inline std::vector<double> shuffleField(const std::vector<double> &in_field,
-                                        uint32_t size_per_prop,
-                                        uint32_t prop_count,
-                                        uint32_t wp_count) {
-  std::vector<double> out_buffer(in_field.size());
-  uint32_t write_i = 0;
-  for (uint32_t i = 0; i < wp_count; i++) {
-    for (uint32_t j = i; j < size_per_prop; j += wp_count) {
-      for (uint32_t k = 0; k < prop_count; k++) {
-        out_buffer[(write_i * prop_count) + k] =
-            in_field[(k * size_per_prop) + j];
-      }
-      write_i++;
-    }
-  }
-  return out_buffer;
-}
-
-inline void unshuffleField(const std::vector<double> &in_buffer,
-                           uint32_t size_per_prop, uint32_t prop_count,
-                           uint32_t wp_count, std::vector<double> &out_field) {
-  uint32_t read_i = 0;
-
-  for (uint32_t i = 0; i < wp_count; i++) {
-    for (uint32_t j = i; j < size_per_prop; j += wp_count) {
-      for (uint32_t k = 0; k < prop_count; k++) {
-        out_field[(k * size_per_prop) + j] =
-            in_buffer[(read_i * prop_count) + k];
-      }
-      read_i++;
-    }
-  }
-}
-
 inline void printProgressbar(int count_pkgs, int n_wp, int barWidth = 70) {
   /* visual progress */
   double progress = (float)(count_pkgs + 1) / n_wp;
@@ -230,16 +184,15 @@ inline void poet::ChemistryModule::MasterSendPkgs(
     worker_list_t &w_list, workpointer_t &work_pointer, int &pkg_to_send,
     int &count_pkgs, int &free_workers, double dt, uint32_t iteration,
     const std::vector<uint32_t> &wp_sizes_vector) {
-  /* declare variables */
-  int local_work_package_size;
-
   /* search for free workers and send work */
   for (int p = 0; p < this->comm_size - 1; p++) {
     if (w_list[p].has_work == 0 && pkg_to_send > 0) /* worker is free */ {
       /* to enable different work_package_size, set local copy of
        * work_package_size to pre-calculated work package size vector */
 
-      local_work_package_size = (int)wp_sizes_vector[count_pkgs];
+      const uint32_t local_work_package_size = wp_sizes_vector[count_pkgs];
+      const uint32_t wp_start_index = std::accumulate(
+          wp_sizes_vector.begin(), wp_sizes_vector.begin() + count_pkgs, 0u);
       count_pkgs++;
 
       /* note current processed work package in workerlist */
@@ -247,28 +200,19 @@ inline void poet::ChemistryModule::MasterSendPkgs(
 
       /* push work pointer to next work package */
       const uint32_t end_of_wp = local_work_package_size * this->prop_count;
-      std::vector<double> send_buffer(end_of_wp + this->BUFFER_OFFSET);
-      std::copy(work_pointer, work_pointer + end_of_wp, send_buffer.begin());
+
+      WorkPackageMetadata meta;
+      meta.wp_size = local_work_package_size;
+      meta.iteration = iteration;
+      meta.dt = dt;
+      meta.sim_time = this->simtime;
+      meta.start_index = wp_start_index;
+
+      std::vector<double> send_buffer = WorkDispatcher::packBuffer(
+          &*work_pointer, local_work_package_size, this->prop_count, meta);
 
       work_pointer += end_of_wp;
 
-      // fill send buffer starting with work_package ...
-      // followed by: work_package_size
-      send_buffer[end_of_wp] = (double)local_work_package_size;
-      // current iteration of simulation
-      send_buffer[end_of_wp + 1] = (double)iteration;
-      // size of timestep in seconds
-      send_buffer[end_of_wp + 2] = dt;
-      // current time of simulation (age) in seconds
-      send_buffer[end_of_wp + 3] = this->simtime;
-      // current work package start location in field
-      uint32_t wp_start_index = std::accumulate(wp_sizes_vector.begin(), std::next(wp_sizes_vector.begin(), count_pkgs), 0);
-      send_buffer[end_of_wp + 4] = wp_start_index;
-
-
-      /* ATTENTION Worker p has rank p+1 */
-      // MPI_Send(send_buffer, end_of_wp + BUFFER_OFFSET, MPI_DOUBLE, p + 1,
-      //          LOOP_WORK, this->group_comm);
       MPI_Send(send_buffer.data(), send_buffer.size(), MPI_DOUBLE, p + 1,
                LOOP_WORK, this->group_comm);
 
@@ -371,16 +315,17 @@ void poet::ChemistryModule::MasterRunParallel(double dt) {
   int ftype;
 
   const std::vector<uint32_t> wp_sizes_vector =
-      CalculateWPSizesVector(this->n_cells, this->wp_size);
+      WorkDispatcher::calculatePackageSizes(this->n_cells, this->wp_size);
 
   if (this->ai_surrogate_enabled) {
     ftype = CHEM_AI_BCAST_VALIDITY;
     PropagateFunctionType(ftype);
-    this->ai_surrogate_validity_vector = shuffleVector(this->ai_surrogate_validity_vector,
-                                                       this->n_cells, 
-                                                       wp_sizes_vector.size());
-    ChemBCast(&this->ai_surrogate_validity_vector.front(), this->n_cells, MPI_INT);
-  }  
+    this->ai_surrogate_validity_vector =
+        WorkDispatcher::shuffleVector(this->ai_surrogate_validity_vector,
+                                      this->n_cells, wp_sizes_vector.size());
+    ChemBCast(&this->ai_surrogate_validity_vector.front(), this->n_cells,
+              MPI_INT);
+  }
 
   ftype = CHEM_WORK_LOOP;
   PropagateFunctionType(ftype);
@@ -395,8 +340,8 @@ void poet::ChemistryModule::MasterRunParallel(double dt) {
   /* shuffle grid */
   // grid.shuffleAndExport(mpi_buffer);
   std::vector<double> mpi_buffer =
-      shuffleField(chem_field.AsVector(), this->n_cells, this->prop_count,
-                   wp_sizes_vector.size());
+      WorkDispatcher::shuffleField(chem_field.AsVector(), this->n_cells,
+                                   this->prop_count, wp_sizes_vector.size());
 
   /* setup local variables */
   pkg_to_send = wp_sizes_vector.size();
@@ -445,8 +390,8 @@ void poet::ChemistryModule::MasterRunParallel(double dt) {
   /* unshuffle grid */
   // grid.importAndUnshuffle(mpi_buffer);
   std::vector<double> out_vec{mpi_buffer};
-  unshuffleField(mpi_buffer, this->n_cells, this->prop_count,
-                 wp_sizes_vector.size(), out_vec);
+  WorkDispatcher::unshuffleField(mpi_buffer, this->n_cells, this->prop_count,
+                                 wp_sizes_vector.size(), out_vec);
   chem_field = out_vec;
 
   /* do master stuff */
@@ -477,17 +422,7 @@ void poet::ChemistryModule::MasterLoopBreak() {
 std::vector<uint32_t>
 poet::ChemistryModule::CalculateWPSizesVector(uint32_t n_cells,
                                               uint32_t wp_size) const {
-  bool mod_pkgs = (n_cells % wp_size) != 0;
-  uint32_t n_packages =
-      (uint32_t)(n_cells / wp_size) + static_cast<int>(mod_pkgs);
-
-  std::vector<uint32_t> wp_sizes_vector(n_packages, 0);
-
-  for (int i = 0; i < n_cells; i++) {
-    wp_sizes_vector[i % n_packages] += 1;
-  }
-
-  return wp_sizes_vector;
+  return WorkDispatcher::calculatePackageSizes(n_cells, wp_size);
 }
 
 void poet::ChemistryModule::masterSetField(Field field) {

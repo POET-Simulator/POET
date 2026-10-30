@@ -16,8 +16,19 @@ TEST(WorkDispatcherTest, PartitioningExactMultiple) {
   }
 }
 
-TEST(WorkDispatcherTest, PartitioningWithRemainder) {
+TEST(WorkDispatcherTest, PartitioningBalanced) {
   auto sizes = WorkDispatcher::calculatePackageSizes(105, 25);
+  ASSERT_EQ(sizes.size(), 5);
+  for (uint32_t s : sizes) {
+    EXPECT_EQ(s, 21);
+  }
+
+  uint32_t sum = std::accumulate(sizes.begin(), sizes.end(), 0u);
+  EXPECT_EQ(sum, 105);
+}
+
+TEST(WorkDispatcherTest, PartitioningFixedRemainder) {
+  auto sizes = WorkDispatcher::calculatePackageSizes(105, 25, false);
   ASSERT_EQ(sizes.size(), 5);
   EXPECT_EQ(sizes[0], 25);
   EXPECT_EQ(sizes[1], 25);
@@ -56,7 +67,8 @@ TEST(WorkDispatcherTest, FieldShuffleAndUnshuffleRoundtrip) {
   }
 
   // Shuffle column-major -> package-interleaved
-  auto shuffled = WorkDispatcher::shuffleField(original_field, N_CELLS, N_PROPS, WP_COUNT);
+  auto shuffled =
+      WorkDispatcher::shuffleField(original_field, N_CELLS, N_PROPS, WP_COUNT);
   EXPECT_EQ(shuffled.size(), original_field.size());
 
   // Shuffled buffer must not be identical to original if WP_COUNT > 1
@@ -64,7 +76,8 @@ TEST(WorkDispatcherTest, FieldShuffleAndUnshuffleRoundtrip) {
 
   // Unshuffle -> must restore exact original data
   std::vector<double> restored;
-  WorkDispatcher::unshuffleField(shuffled, N_CELLS, N_PROPS, WP_COUNT, restored);
+  WorkDispatcher::unshuffleField(shuffled, N_CELLS, N_PROPS, WP_COUNT,
+                                 restored);
 
   ASSERT_EQ(restored.size(), original_field.size());
   for (uint32_t i = 0; i < original_field.size(); ++i) {
@@ -81,7 +94,8 @@ TEST(WorkDispatcherTest, VectorShuffleAndUnshuffleRoundtrip) {
     original_vec[i] = static_cast<int>(i % 2); // alternating 0 and 1 flags
   }
 
-  auto shuffled = WorkDispatcher::shuffleVector(original_vec, N_CELLS, WP_COUNT);
+  auto shuffled =
+      WorkDispatcher::shuffleVector(original_vec, N_CELLS, WP_COUNT);
   EXPECT_EQ(shuffled.size(), original_vec.size());
 
   std::vector<int> restored;
@@ -98,9 +112,9 @@ TEST(WorkDispatcherTest, BufferPackAndUnpackRoundtrip) {
   constexpr uint32_t PROP_COUNT = 3;
 
   std::vector<double> cell_data = {
-      1.0, 2.0, 3.0,   // cell 0
-      4.0, 5.0, 6.0,   // cell 1
-      7.0, 8.0, 9.0,   // cell 2
+      1.0,  2.0,  3.0, // cell 0
+      4.0,  5.0,  6.0, // cell 1
+      7.0,  8.0,  9.0, // cell 2
       10.0, 11.0, 12.0 // cell 3
   };
 
@@ -111,13 +125,16 @@ TEST(WorkDispatcherTest, BufferPackAndUnpackRoundtrip) {
   in_meta.sim_time = 3600.0;
   in_meta.start_index = 8;
 
-  auto buffer = WorkDispatcher::packBuffer(cell_data.data(), CELL_COUNT, PROP_COUNT, in_meta);
-  EXPECT_EQ(buffer.size(), CELL_COUNT * PROP_COUNT + WorkDispatcher::BUFFER_OFFSET);
+  auto buffer = WorkDispatcher::packBuffer(cell_data.data(), CELL_COUNT,
+                                           PROP_COUNT, in_meta);
+  EXPECT_EQ(buffer.size(),
+            CELL_COUNT * PROP_COUNT + WorkDispatcher::BUFFER_OFFSET);
 
   std::vector<std::vector<double>> out_cells;
   WorkPackageMetadata out_meta;
 
-  bool ok = WorkDispatcher::unpackBuffer(buffer, PROP_COUNT, out_cells, out_meta);
+  bool ok =
+      WorkDispatcher::unpackBuffer(buffer, PROP_COUNT, out_cells, out_meta);
   ASSERT_TRUE(ok);
 
   EXPECT_EQ(out_meta.wp_size, in_meta.wp_size);
@@ -141,7 +158,8 @@ TEST(WorkDispatcherTest, UnpackInvalidBufferFails) {
 
   // Too short buffer
   std::vector<double> short_buffer = {1.0, 2.0};
-  EXPECT_FALSE(WorkDispatcher::unpackBuffer(short_buffer, 3, out_cells, out_meta));
+  EXPECT_FALSE(
+      WorkDispatcher::unpackBuffer(short_buffer, 3, out_cells, out_meta));
 
   // Prop count 0
   std::vector<double> buffer(10, 1.0);
@@ -150,7 +168,8 @@ TEST(WorkDispatcherTest, UnpackInvalidBufferFails) {
   // Non-multiple data length
   // 6 doubles total - 5 offset = 1 double data. prop_count = 2 -> 1 % 2 != 0
   std::vector<double> odd_buffer(6, 1.0);
-  EXPECT_FALSE(WorkDispatcher::unpackBuffer(odd_buffer, 2, out_cells, out_meta));
+  EXPECT_FALSE(
+      WorkDispatcher::unpackBuffer(odd_buffer, 2, out_cells, out_meta));
 }
 
 TEST(ChemistryWorkerTest, BasicProperties) {

@@ -45,13 +45,17 @@ public:
    *
    * @param total_cells Total number of cells to partition
    * @param target_wp_size Target work package size
+   * @param balance If true, evenly balances cell counts across packages
+   * (default); if false, uses fixed target_wp_size with remainder at the end.
    * @return std::vector<uint32_t> Sizes of individual packages
    */
-  static std::vector<uint32_t>
-  calculatePackageSizes(uint32_t total_cells, uint32_t target_wp_size);
+  static std::vector<uint32_t> calculatePackageSizes(uint32_t total_cells,
+                                                     uint32_t target_wp_size,
+                                                     bool balance = true);
 
   /**
-   * @brief Shuffles a field buffer from column-major order to package-interleaved order.
+   * @brief Shuffles a field buffer from column-major order to
+   * package-interleaved order.
    */
   static std::vector<double> shuffleField(const std::vector<double> &in_field,
                                           uint32_t size_per_prop,
@@ -59,7 +63,8 @@ public:
                                           uint32_t wp_count);
 
   /**
-   * @brief Unshuffles package-interleaved buffer back into original column-major order.
+   * @brief Unshuffles package-interleaved buffer back into original
+   * column-major order.
    */
   static void unshuffleField(const std::vector<double> &in_buffer,
                              uint32_t size_per_prop, uint32_t prop_count,
@@ -82,19 +87,24 @@ public:
   /**
    * @brief Pack a work package into an MPI transfer buffer (cells + metadata).
    */
-  static std::vector<double>
-  packBuffer(const double *cell_data, uint32_t cell_count, uint32_t prop_count,
-             const WorkPackageMetadata &meta);
+  static std::vector<double> packBuffer(const double *cell_data,
+                                        uint32_t cell_count,
+                                        uint32_t prop_count,
+                                        const WorkPackageMetadata &meta);
 
   /**
-   * @brief Unpack an MPI transfer buffer into individual cell vectors and metadata.
+   * @brief Unpack an MPI transfer buffer into individual cell vectors and
+   * metadata.
    */
-  static bool unpackBuffer(const std::vector<double> &buffer, uint32_t prop_count,
+  static bool unpackBuffer(const std::vector<double> &buffer,
+                           uint32_t prop_count,
                            std::vector<std::vector<double>> &out_cells,
                            WorkPackageMetadata &out_meta);
 
   uint32_t getDefaultWorkPackageSize() const { return default_wp_size_; }
-  void setDefaultWorkPackageSize(uint32_t wp_size) { default_wp_size_ = wp_size; }
+  void setDefaultWorkPackageSize(uint32_t wp_size) {
+    default_wp_size_ = wp_size;
+  }
 
   MPI_Comm getCommunicator() const { return comm_; }
 

@@ -1,6 +1,7 @@
 #include "ChemistryModule.hpp"
 #include "SurrogateModels/DHT_Wrapper.hpp"
 #include "SurrogateModels/Interpolation.hpp"
+#include "WorkDispatcher.hpp"
 
 #include "Chemistry/ChemistryDefs.hpp"
 
@@ -124,10 +125,6 @@ void poet::ChemistryModule::WorkerDoWork(MPI_Status &probe_status,
   double phreeqc_time_start, phreeqc_time_end;
   double dht_fill_start, dht_fill_end;
 
-  uint32_t iteration;
-  double dt;
-  double current_sim_time;
-  uint32_t wp_start_index;
   int count = double_count;
   std::vector<double> mpi_buffer(count);
 
@@ -135,32 +132,20 @@ void poet::ChemistryModule::WorkerDoWork(MPI_Status &probe_status,
   MPI_Recv(mpi_buffer.data(), count, MPI_DOUBLE, 0, LOOP_WORK, this->group_comm,
            MPI_STATUS_IGNORE);
 
-  /* decrement count of work_package by BUFFER_OFFSET */
-  count -= BUFFER_OFFSET;
-
-  /* check for changes on all additional variables given by the 'header' of
-   * mpi_buffer */
-
-  // work_package_size
-  poet::WorkPackage s_curr_wp(mpi_buffer[count]);
-
-  // current iteration of simulation
-  iteration = mpi_buffer[count + 1];
-
-  // current timestep size
-  dt = mpi_buffer[count + 2];
-
-  // current simulation time ('age' of simulation)
-  current_sim_time = mpi_buffer[count + 3];
-
-  // current work package start location in field
-  wp_start_index = mpi_buffer[count + 4];
-
-  for (std::size_t wp_i = 0; wp_i < s_curr_wp.size; wp_i++) {
-    s_curr_wp.input[wp_i] =
-        std::vector<double>(mpi_buffer.begin() + this->prop_count * wp_i,
-                            mpi_buffer.begin() + this->prop_count * (wp_i + 1));
+  WorkPackageMetadata meta;
+  std::vector<std::vector<double>> cells;
+  if (!WorkDispatcher::unpackBuffer(mpi_buffer, this->prop_count, cells,
+                                    meta)) {
+    throw std::runtime_error("Worker failed to unpack work package buffer");
   }
+
+  uint32_t iteration = meta.iteration;
+  double dt = meta.dt;
+  double current_sim_time = meta.sim_time;
+  uint32_t wp_start_index = meta.start_index;
+
+  poet::WorkPackage s_curr_wp(meta.wp_size);
+  s_curr_wp.input = std::move(cells);
 
   // std::cout << this->comm_rank << ":" << counter++ << std::endl;
   if (dht_enabled || interp_enabled) {
@@ -201,8 +186,9 @@ void poet::ChemistryModule::WorkerDoWork(MPI_Status &probe_status,
 
   /* send results to master */
   MPI_Request send_req;
-  MPI_Isend(mpi_buffer.data(), count, MPI_DOUBLE, 0, LOOP_WORK, MPI_COMM_WORLD,
-            &send_req);
+  const int result_count = static_cast<int>(s_curr_wp.size * this->prop_count);
+  MPI_Isend(mpi_buffer.data(), result_count, MPI_DOUBLE, 0, LOOP_WORK,
+            MPI_COMM_WORLD, &send_req);
 
   if (dht_enabled || interp_enabled) {
     /* write results to DHT */

@@ -11,7 +11,7 @@ WorkDispatcher::WorkDispatcher(uint32_t default_wp_size, MPI_Comm comm)
 
 std::vector<uint32_t>
 WorkDispatcher::calculatePackageSizes(uint32_t total_cells,
-                                     uint32_t target_wp_size) {
+                                      uint32_t target_wp_size, bool balance) {
   if (total_cells == 0) {
     return {};
   }
@@ -22,17 +22,29 @@ WorkDispatcher::calculatePackageSizes(uint32_t total_cells,
   uint32_t num_pkgs = total_cells / target_wp_size;
   uint32_t remainder = total_cells % target_wp_size;
 
-  std::vector<uint32_t> sizes(num_pkgs, target_wp_size);
-  if (remainder > 0) {
-    sizes.push_back(remainder);
+  if (!balance) {
+    std::vector<uint32_t> sizes(num_pkgs, target_wp_size);
+    if (remainder > 0) {
+      sizes.push_back(remainder);
+    }
+    return sizes;
+  }
+
+  uint32_t n_packages = num_pkgs + (remainder > 0 ? 1 : 0);
+  uint32_t base_size = total_cells / n_packages;
+  uint32_t extra = total_cells % n_packages;
+
+  std::vector<uint32_t> sizes(n_packages, base_size);
+  for (uint32_t i = 0; i < extra; ++i) {
+    sizes[i] += 1;
   }
   return sizes;
 }
 
 std::vector<double>
 WorkDispatcher::shuffleField(const std::vector<double> &in_field,
-                            uint32_t size_per_prop, uint32_t prop_count,
-                            uint32_t wp_count) {
+                             uint32_t size_per_prop, uint32_t prop_count,
+                             uint32_t wp_count) {
   if (in_field.empty() || wp_count == 0) {
     return in_field;
   }
@@ -52,9 +64,9 @@ WorkDispatcher::shuffleField(const std::vector<double> &in_field,
 }
 
 void WorkDispatcher::unshuffleField(const std::vector<double> &in_buffer,
-                                   uint32_t size_per_prop, uint32_t prop_count,
-                                   uint32_t wp_count,
-                                   std::vector<double> &out_field) {
+                                    uint32_t size_per_prop, uint32_t prop_count,
+                                    uint32_t wp_count,
+                                    std::vector<double> &out_field) {
   if (in_buffer.empty() || wp_count == 0) {
     out_field = in_buffer;
     return;
@@ -76,7 +88,7 @@ void WorkDispatcher::unshuffleField(const std::vector<double> &in_buffer,
 
 std::vector<int>
 WorkDispatcher::shuffleVector(const std::vector<int> &in_vector,
-                             uint32_t size_per_prop, uint32_t wp_count) {
+                              uint32_t size_per_prop, uint32_t wp_count) {
   if (in_vector.empty() || wp_count == 0) {
     return in_vector;
   }
@@ -93,8 +105,8 @@ WorkDispatcher::shuffleVector(const std::vector<int> &in_vector,
 }
 
 void WorkDispatcher::unshuffleVector(const std::vector<int> &in_buffer,
-                                    uint32_t size_per_prop, uint32_t wp_count,
-                                    std::vector<int> &out_vector) {
+                                     uint32_t size_per_prop, uint32_t wp_count,
+                                     std::vector<int> &out_vector) {
   if (in_buffer.empty() || wp_count == 0) {
     out_vector = in_buffer;
     return;
@@ -112,8 +124,8 @@ void WorkDispatcher::unshuffleVector(const std::vector<int> &in_buffer,
 
 std::vector<double>
 WorkDispatcher::packBuffer(const double *cell_data, uint32_t cell_count,
-                          uint32_t prop_count,
-                          const WorkPackageMetadata &meta) {
+                           uint32_t prop_count,
+                           const WorkPackageMetadata &meta) {
   const uint32_t data_len = cell_count * prop_count;
   std::vector<double> buffer(data_len + BUFFER_OFFSET);
 
@@ -131,9 +143,9 @@ WorkDispatcher::packBuffer(const double *cell_data, uint32_t cell_count,
 }
 
 bool WorkDispatcher::unpackBuffer(const std::vector<double> &buffer,
-                                 uint32_t prop_count,
-                                 std::vector<std::vector<double>> &out_cells,
-                                 WorkPackageMetadata &out_meta) {
+                                  uint32_t prop_count,
+                                  std::vector<std::vector<double>> &out_cells,
+                                  WorkPackageMetadata &out_meta) {
   if (buffer.size() < BUFFER_OFFSET || prop_count == 0) {
     return false;
   }
