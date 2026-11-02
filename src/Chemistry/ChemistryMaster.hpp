@@ -8,9 +8,9 @@
  * @date 2026
  */
 
+#include "ChemistryConfig.hpp"
 #include "ChemistryDefs.hpp"
 #include "DataStructures/Field.hpp"
-#include "Init/InitialList.hpp"
 
 #include <cstdint>
 #include <memory>
@@ -39,7 +39,7 @@ public:
    * @param communicator MPI communicator (defaults to MPI_COMM_WORLD).
    */
   ChemistryMaster(uint32_t wp_size,
-                  const InitialList::ChemistryInit &chem_params,
+                  const ChemistryInit &chem_params,
                   MPI_Comm communicator = MPI_COMM_WORLD);
 
   /**

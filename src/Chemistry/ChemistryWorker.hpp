@@ -8,8 +8,8 @@
  * @date 2026
  */
 
+#include "ChemistryConfig.hpp"
 #include "ChemistryDefs.hpp"
-#include "Init/InitialList.hpp"
 
 #include <cstdint>
 #include <memory>
@@ -68,7 +68,7 @@ public:
    *
    * @param chem_params Chemistry initialization parameters from input script.
    */
-  void initialize(const InitialList::ChemistryInit &chem_params);
+  void initialize(const ChemistryInit &chem_params);
 
   /**
    * @brief Configure and allocate surrogate caches (DHT and Interpolation).

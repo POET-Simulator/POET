@@ -26,7 +26,9 @@ public:
   }
 
 private:
-  RInsidePOET() : RInside(){};
+  RInsidePOET() : RInside() {
+    this->parseEvalQ("suppressPackageStartupMessages(library(Rcpp))");
+  };
 };
 
 /**

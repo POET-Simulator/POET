@@ -124,7 +124,9 @@ SEXP poet::Field::asSEXP() const {
 
   for (const auto &elem : this->props) {
     const auto map_it = this->find(elem);
-    output[elem] = Rcpp::wrap(map_it->second);
+    if (map_it != this->end()) {
+      output[elem] = Rcpp::wrap(map_it->second);
+    }
   }
 
   return output;

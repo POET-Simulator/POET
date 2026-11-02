@@ -9,6 +9,9 @@ int main(int argc, char **argv) {
     MPI_Init(&argc, &argv);
   }
 
+  // Ensure R runtime singleton is initialized before any tests run
+  poet::RInsidePOET::getInstance();
+
   ::testing::InitGoogleTest(&argc, argv);
   int res = RUN_ALL_TESTS();
 

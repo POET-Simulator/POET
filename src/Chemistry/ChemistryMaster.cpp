@@ -18,7 +18,7 @@ struct ChemistryMaster::Impl {
   uint32_t prop_count_{0};
 
   Field chem_field_;
-  std::unique_ptr<InitialList::ChemistryInit> params_;
+  std::unique_ptr<ChemistryInit> params_;
   std::unique_ptr<WorkDispatcher> dispatcher_;
 
   std::vector<int> ai_surrogate_validity_vector_;
@@ -34,10 +34,10 @@ struct ChemistryMaster::Impl {
   double simtime_{0.0};
   uint32_t iteration_{1};
 
-  Impl(uint32_t wp_size, const InitialList::ChemistryInit &chem_params,
+  Impl(uint32_t wp_size, const ChemistryInit &chem_params,
        MPI_Comm comm)
       : comm_(comm), wp_size_(wp_size),
-        params_(std::make_unique<InitialList::ChemistryInit>(chem_params)),
+        params_(std::make_unique<ChemistryInit>(chem_params)),
         dispatcher_(std::make_unique<WorkDispatcher>(wp_size, comm)) {
     int initialized = 0;
     MPI_Initialized(&initialized);
@@ -80,7 +80,7 @@ struct ChemistryMaster::Impl {
 };
 
 ChemistryMaster::ChemistryMaster(uint32_t wp_size,
-                                 const InitialList::ChemistryInit &chem_params,
+                                 const ChemistryInit &chem_params,
                                  MPI_Comm communicator)
     : comm_(communicator),
       impl_(std::make_unique<Impl>(wp_size, chem_params, communicator)) {}

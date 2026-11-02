@@ -71,7 +71,7 @@ struct ChemistryWorker::Impl {
   std::shared_ptr<DhtCache> dht_;
   std::shared_ptr<PhtCache> pht_;
   std::unique_ptr<SurrogatePipeline> surrogates_;
-  std::unique_ptr<InitialList::ChemistryInit> params_;
+  std::unique_ptr<ChemistryInit> params_;
 
   explicit Impl(MPI_Comm comm) : comm_(comm) {
     int initialized = 0;
@@ -432,8 +432,8 @@ ChemistryWorker::ChemistryWorker(MPI_Comm comm)
 ChemistryWorker::~ChemistryWorker() = default;
 
 void ChemistryWorker::initialize(
-    const InitialList::ChemistryInit &chem_params) {
-  impl_->params_ = std::make_unique<InitialList::ChemistryInit>(chem_params);
+    const ChemistryInit &chem_params) {
+  impl_->params_ = std::make_unique<ChemistryInit>(chem_params);
   impl_->n_cells_ = chem_params.total_grid_cells;
 
   PhreeqcMatrix pqc_mat(chem_params.database, chem_params.pqc_script,

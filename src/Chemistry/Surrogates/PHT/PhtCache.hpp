@@ -8,12 +8,12 @@
  * @date 2026
  */
 
+#include "Chemistry/ChemistryConfig.hpp"
 #include "Chemistry/ChemistryDefs.hpp"
 #include "Chemistry/Surrogates/IChemistryCache.hpp"
 #include "Chemistry/Surrogates/Keys/LookupKey.hpp"
 #include "Chemistry/Surrogates/PHT/ProximityHashTable.hpp"
 #include "DataStructures/NamedVector.hpp"
-#include "Init/InitialList.hpp"
 
 #include <memory>
 #include <string>
@@ -49,7 +49,7 @@ public:
            const std::vector<std::int32_t> &pht_key_indices,
            const std::vector<std::int32_t> &dht_key_indices,
            const std::vector<std::string> &prop_names,
-           const InitialList::ChemistryHookFunctions &hooks,
+           const ChemistryHookFunctions &hooks,
            MPI_Comm comm);
 
   ~PhtCache() override;

@@ -15,7 +15,7 @@ struct DhtCache::Impl {
   RateTransformer rate_transformer_;
   uint32_t data_count_{0};
   std::vector<std::string> output_names_;
-  InitialList::ChemistryHookFunctions hooks_;
+  ChemistryHookFunctions hooks_;
 
   DHT *dht_object_{nullptr};
   CacheStats stats_{};
@@ -27,7 +27,7 @@ struct DhtCache::Impl {
   Impl(MPI_Comm comm, uint64_t size_bytes, KeyBuilder key_builder,
        RateTransformer rate_transformer, uint32_t data_count,
        std::vector<std::string> output_names,
-       InitialList::ChemistryHookFunctions hooks)
+       ChemistryHookFunctions hooks)
       : comm_(comm), size_bytes_(size_bytes),
         key_builder_(std::move(key_builder)),
         rate_transformer_(std::move(rate_transformer)),
@@ -107,7 +107,7 @@ struct DhtCache::Impl {
 DhtCache::DhtCache(MPI_Comm comm, uint64_t size_bytes, KeyBuilder key_builder,
                    RateTransformer rate_transformer, uint32_t data_count,
                    std::vector<std::string> output_names,
-                   InitialList::ChemistryHookFunctions hooks)
+                   ChemistryHookFunctions hooks)
     : impl_(std::make_unique<Impl>(
           comm, size_bytes, std::move(key_builder),
           std::move(rate_transformer), data_count,

@@ -16,7 +16,7 @@ struct PhtCache::Impl {
   std::vector<std::int32_t> key_indices_;
   std::vector<std::int32_t> dht_key_indices_;
   std::vector<std::string> prop_names_;
-  InitialList::ChemistryHookFunctions hooks_;
+  ChemistryHookFunctions hooks_;
 
   PHT_Rounder rounder_;
   CacheStats stats_{};
@@ -33,7 +33,7 @@ struct PhtCache::Impl {
        const std::vector<std::int32_t> &pht_key_indices,
        const std::vector<std::int32_t> &dht_key_indices,
        const std::vector<std::string> &prop_names,
-       const InitialList::ChemistryHookFunctions &hooks,
+       const ChemistryHookFunctions &hooks,
        MPI_Comm comm)
       : min_entries_needed_(min_entries_needed),
         coarse_signifs_(coarse_signifs),
@@ -86,7 +86,7 @@ PhtCache::PhtCache(std::uint32_t entries_per_bucket, std::uint64_t size_bytes,
                    const std::vector<std::int32_t> &pht_key_indices,
                    const std::vector<std::int32_t> &dht_key_indices,
                    const std::vector<std::string> &prop_names,
-                   const InitialList::ChemistryHookFunctions &hooks,
+                   const ChemistryHookFunctions &hooks,
                    MPI_Comm comm)
     : impl_(std::make_unique<Impl>(entries_per_bucket, size_bytes,
                                    min_entries_needed, source_dht,

@@ -8,12 +8,12 @@
  * @date 2026
  */
 
+#include "Chemistry/ChemistryConfig.hpp"
 #include "Chemistry/ChemistryDefs.hpp"
 #include "Chemistry/Surrogates/IChemistryCache.hpp"
 #include "Chemistry/Surrogates/Keys/KeyBuilder.hpp"
 #include "Chemistry/Surrogates/Keys/LookupKey.hpp"
 #include "Chemistry/Surrogates/Transformations/RateTransformer.hpp"
-#include "Init/InitialList.hpp"
 
 #include <memory>
 #include <mpi.h>
@@ -56,7 +56,7 @@ public:
            RateTransformer rate_transformer,
            uint32_t data_count,
            std::vector<std::string> output_names = {},
-           InitialList::ChemistryHookFunctions hooks = {});
+           ChemistryHookFunctions hooks = {});
 
   /**
    * @brief Destructor. Destroys MPI RMA windows and frees table memory.

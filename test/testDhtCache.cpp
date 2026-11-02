@@ -49,7 +49,7 @@ TEST(DhtCacheTest, FillFromWorkPackage) {
   RateTransformer rt(key_indices, 2, false);
 
   std::vector<std::string> output_names = {"ID", "A"};
-  InitialList::ChemistryHookFunctions hooks;
+  ChemistryHookFunctions hooks;
 
   DhtCache cache(comm, 1000000, std::move(kb), std::move(rt), 2, output_names,
                  hooks);

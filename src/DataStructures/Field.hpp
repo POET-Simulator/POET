@@ -173,7 +173,7 @@ public:
 private:
   std::uint32_t req_vec_size{0};
 
-  std::vector<std::string> props{{}};
+  std::vector<std::string> props;
 
   void fromSEXP(const SEXP &s_rhs);
 };

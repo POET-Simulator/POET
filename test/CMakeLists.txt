@@ -7,6 +7,7 @@ find_package(GTest REQUIRED)
 add_executable(testPOET ${test_SRC})
 target_link_libraries(testPOET GTest::gtest POETLib)
 target_include_directories(testPOET PRIVATE "${PROJECT_SOURCE_DIR}/src")
+set_target_properties(testPOET PROPERTIES ENABLE_EXPORTS TRUE)
 
 get_filename_component(TEST_RInsideSourceFile "RInsidePOET_funcs.R" REALPATH)
 configure_file(testDataStructures.hpp.in testDataStructures.hpp)

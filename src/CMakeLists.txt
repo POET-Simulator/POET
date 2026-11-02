@@ -7,11 +7,14 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(cli11)
 
+add_library(POET_RCompat Base/RCompat.cpp)
+target_link_libraries(POET_RCompat PRIVATE RRuntime)
+
 add_library(POETLib
   Init/InitialList.cpp 
-  Init/GridInit.cpp 
-  Init/DiffusionInit.cpp
-  Init/ChemistryInit.cpp
+  Init/GridInitializer.cpp 
+  Init/DiffusionInitializer.cpp
+  Init/ChemistryInitializer.cpp
   Core/SimulationState.cpp
   Core/SimulationLoop.cpp
   Core/SimulationMaster.cpp
@@ -46,6 +49,7 @@ endif()
 target_include_directories(POETLib PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}")
 target_link_libraries(
   POETLib 
+  PUBLIC POET_RCompat
   PUBLIC RRuntime
   PUBLIC IPhreeqcPOET
   PUBLIC tug
@@ -84,4 +88,6 @@ add_executable(poet_init initializer.cpp)
 target_link_libraries(poet_init PRIVATE POETLib RRuntime CLI11::CLI11)
 target_include_directories(poet_init PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 
-install(TARGETS poet poet_init DESTINATION bin)
+set_target_properties(poet poet_init PROPERTIES ENABLE_EXPORTS TRUE)
+
+install(TARGETS poet poet_init POET_RCompat DESTINATION bin)
