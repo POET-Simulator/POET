@@ -22,7 +22,7 @@
 #define DIFFUSION_MODULE_H
 
 #include "DataStructures/Field.hpp"
-#include "Init/InitialList.hpp"
+#include "Transport/DiffusionConfig.hpp"
 
 #include <sys/types.h>
 
@@ -46,7 +46,7 @@ public:
    *
    * @param R RRuntime object
    */
-  DiffusionModule(const InitialList::DiffusionInit &init_list, Field field)
+  DiffusionModule(const DiffusionInit &init_list, Field field)
       : param_list(init_list), transport_field(field){};
 
   /**
@@ -77,7 +77,7 @@ private:
    *
    */
 
-  InitialList::DiffusionInit param_list;
+  DiffusionInit param_list;
 
   Field transport_field;
 

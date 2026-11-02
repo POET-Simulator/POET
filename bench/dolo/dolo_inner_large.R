@@ -25,10 +25,10 @@ diffusion_setup <- list(
 )
 
 check_sign_cal_dol_dht <- function(old, new) {
-    if ((old["Calcite"] == 0) != (new["Calcite"] == 0)) {
+    if (isTRUE((old["Calcite"] == 0) != (new["Calcite"] == 0))) {
         return(TRUE)
     }
-    if ((old["Dolomite"] == 0) != (new["Dolomite"] == 0)) {
+    if (isTRUE((old["Dolomite"] == 0) != (new["Dolomite"] == 0))) {
         return(TRUE)
     }
     return(FALSE)
@@ -71,7 +71,7 @@ check_sign_cal_dol_interp <- function(to_interp, data_set) {
 }
 
 check_neg_cal_dol <- function(result) {
-    neg_sign <- (result["Calcite"] < 0) || (result["Dolomite"] < 0)
+    neg_sign <- isTRUE(result["Calcite"] < 0) || isTRUE(result["Dolomite"] < 0)
     return(neg_sign)
 }
 

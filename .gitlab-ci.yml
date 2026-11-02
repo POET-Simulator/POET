@@ -29,19 +29,25 @@ variables:
 
 test:       # This job runs in the build stage, which runs first.
   stage: test
+  variables:
+    GTEST_OUTPUT: "xml:${CI_PROJECT_DIR}/build/report.xml"
   before_script:
     - apt-get update -qq
-    - apt-get install -y -qq --no-install-recommends build-essential cmake git libopenmpi-dev libeigen3-dev doctest-dev r-cran-rinside
+    - apt-get install -y -qq --no-install-recommends build-essential cmake git libopenmpi-dev libeigen3-dev libgtest-dev doctest-dev r-cran-rinside
   script:
     - mkdir -p build && cd build
     - cmake -DPOET_ENABLE_TESTING=ON -DPOET_PREPROCESS_BENCHS=OFF -DCMAKE_BUILD_TYPE=Release ..
     - make -j$(nproc) check
+  artifacts:
+    when: always
+    reports:
+      junit: build/report.xml
 
 pages:
   stage: release
   before_script:
     - apt-get update -qq
-    - apt-get install -y -qq --no-install-recommends build-essential cmake git libopenmpi-dev libeigen3-dev doctest-dev r-cran-rinside doxygen graphviz
+    - apt-get install -y -qq --no-install-recommends build-essential cmake git libopenmpi-dev libeigen3-dev libgtest-dev doctest-dev r-cran-rinside doxygen graphviz
     - mkdir -p build_pages public
   script:
     - pushd build_pages

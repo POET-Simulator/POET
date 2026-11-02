@@ -7,7 +7,6 @@
 #include "DiffusionModule.hpp"
 
 #include "Base/Macros.hpp"
-#include "Init/InitialList.hpp"
 
 #include <chrono>
 #include <string>
