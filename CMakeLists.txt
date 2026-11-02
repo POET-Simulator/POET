@@ -64,6 +64,7 @@ add_subdirectory(ext/litephreeqc EXCLUDE_FROM_ALL)
 option(POET_ENABLE_TESTING "Build test suite for POET" OFF)
 
 if(POET_ENABLE_TESTING)
+	enable_testing()
 	add_subdirectory(test)
 endif()
 

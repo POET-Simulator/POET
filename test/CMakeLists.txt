@@ -5,7 +5,7 @@ file(GLOB test_SRC
 find_package(GTest REQUIRED)
 
 add_executable(testPOET ${test_SRC})
-target_link_libraries(testPOET GTest::gtest POETLib)
+target_link_libraries(testPOET GTest::gtest POETLib POET_RCompat)
 target_include_directories(testPOET PRIVATE "${PROJECT_SOURCE_DIR}/src")
 set_target_properties(testPOET PROPERTIES ENABLE_EXPORTS TRUE)
 
@@ -17,3 +17,6 @@ add_custom_target(check
     COMMAND $<TARGET_FILE:testPOET>
     DEPENDS testPOET
 )
+
+include(GoogleTest)
+gtest_discover_tests(testPOET)
