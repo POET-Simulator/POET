@@ -344,15 +344,18 @@ void SimulationMaster::run() {
 void SimulationMaster::finalize() {
   RInsidePOET &R = RInsidePOET::getInstance();
 
+  const std::vector<double> worker_idle =
+      impl_->chemistry->GetWorkerIdleTimings();
+  const std::vector<double> worker_phreeqc =
+      impl_->chemistry->GetWorkerPhreeqcTimings();
+
   Rcpp::List chem_profiling;
   chem_profiling["simtime"] = impl_->chemistry->GetChemistryTime();
   chem_profiling["loop"] = impl_->chemistry->GetMasterLoopTime();
   chem_profiling["sequential"] = impl_->chemistry->GetMasterSequentialTime();
   chem_profiling["idle_master"] = impl_->chemistry->GetMasterIdleTime();
-  chem_profiling["idle_worker"] =
-      Rcpp::wrap(impl_->chemistry->GetWorkerIdleTimings());
-  chem_profiling["phreeqc_time"] =
-      Rcpp::wrap(impl_->chemistry->GetWorkerPhreeqcTimings());
+  chem_profiling["idle_worker"] = Rcpp::wrap(worker_idle);
+  chem_profiling["phreeqc_time"] = Rcpp::wrap(worker_phreeqc);
 
   Rcpp::List diffusion_profiling;
   diffusion_profiling["simtime"] = impl_->diffusion->getTransportTime();
@@ -403,9 +406,7 @@ void SimulationMaster::finalize() {
     try {
       impl_->h5_writer->writeTimings(
           impl_->total_sim_time, impl_->chemistry->GetChemistryTime(),
-          impl_->diffusion->getTransportTime(),
-          impl_->chemistry->GetWorkerIdleTimings(),
-          impl_->chemistry->GetWorkerPhreeqcTimings());
+          impl_->diffusion->getTransportTime(), worker_idle, worker_phreeqc);
       MSG("Saved simulation results and timings to " + params_.out_dir +
           "/output.h5");
     } catch (const std::exception &e) {
