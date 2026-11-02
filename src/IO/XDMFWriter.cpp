@@ -1,5 +1,6 @@
 #include "XDMFWriter.hpp"
 
+#include <filesystem>
 #include <stdexcept>
 #include <string>
 
@@ -10,6 +11,11 @@ XDMFWriter::XDMFWriter(const std::string &outputPath,
                        double origin_x, double spacing_y, double spacing_x)
     : outputPath_(outputPath), refh5path_(refh5path), origin_y_(origin_y),
       origin_x_(origin_x), spacing_y_(spacing_y), spacing_x_(spacing_x) {
+  std::filesystem::path p(outputPath);
+  if (p.has_parent_path()) {
+    std::filesystem::create_directories(p.parent_path());
+  }
+
   doc_.InsertEndChild(doc_.NewDeclaration());
 
   tinyxml2::XMLElement *root = doc_.NewElement("Xdmf");

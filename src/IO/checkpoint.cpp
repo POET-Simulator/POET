@@ -1,11 +1,17 @@
 #include "IO/Datatypes.hpp"
 #include <cstdint>
 #include <exception>
+#include <filesystem>
 #include <highfive/H5Easy.hpp>
 #include <iostream>
 
 int write_checkpoint(const std::string &file_path, const struct Checkpoint_s &checkpoint) {
   try {
+    std::filesystem::path p(file_path);
+    if (p.has_parent_path()) {
+      std::filesystem::create_directories(p.parent_path());
+    }
+
     H5Easy::File file(file_path, H5Easy::File::Overwrite);
 
     H5Easy::dump(file, "/Meta/Iteration", checkpoint.iteration);

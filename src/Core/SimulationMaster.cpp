@@ -18,6 +18,7 @@
 #include <RInside.h>
 #include <Rcpp.h>
 #include <algorithm>
+#include <filesystem>
 #include <iostream>
 #include <memory>
 
@@ -88,6 +89,8 @@ void SimulationMaster::initialize(const RuntimeParameters &params) {
   }
   double dx = (diff_init.s_x <= 0.0) ? 1.0 : diff_init.s_x;
   double dy = (diff_init.s_y <= 0.0) ? 1.0 : diff_init.s_y;
+
+  std::filesystem::create_directories(params.out_dir);
 
   try {
     impl_->h5_writer = std::make_unique<HDF5Writer>(
@@ -421,10 +424,12 @@ void SimulationMaster::finalize() {
 
     MSG("Done! Results are stored as R objects into <" + params_.out_dir +
         "/timings." + params_.out_ext);
-  } else {
+  } else if (impl_->h5_writer && impl_->xdmf_writer) {
     MSG("Done! Results are stored in HDF5/XDMF format into <" +
         params_.out_dir + "/output.h5> and <" + params_.out_dir +
         "/output.xdmf>");
+  } else {
+    ERRMSG("Failed to store HDF5/XDMF results: writers were not initialized.");
   }
 }
 

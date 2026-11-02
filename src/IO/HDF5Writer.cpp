@@ -1,5 +1,6 @@
 #include "HDF5Writer.hpp"
 
+#include <filesystem>
 #include <highfive/highfive.hpp>
 #include <set>
 #include <stdexcept>
@@ -9,6 +10,11 @@ namespace poet {
 HDF5Writer::HDF5Writer(const std::string &filePath, uint32_t rows, uint32_t cols)
     : filePath_(filePath), rows_(rows), cols_(cols),
       dataSpace_({static_cast<size_t>(rows_), static_cast<size_t>(cols_)}) {
+  std::filesystem::path p(filePath);
+  if (p.has_parent_path()) {
+    std::filesystem::create_directories(p.parent_path());
+  }
+
   file_ = std::make_unique<HighFive::File>(filePath, HighFive::File::Overwrite);
 
   props_.add(HighFive::Chunking(
