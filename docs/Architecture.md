@@ -353,16 +353,22 @@ single-responsibility components:
     (`exportList()`, `importList()`).
 
 ### 4.7 Configuration & I/O Abstraction
-- **Headers**: [`src/IO/SimulationConfig.hpp`](../src/IO/SimulationConfig.hpp), [`src/IO/CommandLineParser.hpp`](../src/IO/CommandLineParser.hpp), [`src/IO/IConfigLoader.hpp`](../src/IO/IConfigLoader.hpp), [`src/IO/IOutputSink.hpp`](../src/IO/IOutputSink.hpp)
+- **Headers**: [`src/IO/SimulationConfig.hpp`](../src/IO/SimulationConfig.hpp), [`src/IO/CommandLineParser.hpp`](../src/IO/CommandLineParser.hpp), [`src/IO/IConfigLoader.hpp`](../src/IO/IConfigLoader.hpp), [`src/IO/IOutputSink.hpp`](../src/IO/IOutputSink.hpp), [`src/IO/HDF5Reader.hpp`](../src/IO/HDF5Reader.hpp), [`src/IO/HDF5Writer.hpp`](../src/IO/HDF5Writer.hpp), [`src/IO/XDMFWriter.hpp`](../src/IO/XDMFWriter.hpp), [`src/IO/HDF5Functions.hpp`](../src/IO/HDF5Functions.hpp)
 
-Provides pure C++ interfaces for configuration and output:
+Provides pure C++ interfaces and native implementations for configuration, checkpoints, and output:
 - `SimulationConfig`: Native domain model with comprehensive validation
   (`validate()`).
 - `CommandLineParser`: Modern CLI11-based command line parsing for `poet`
-  runtime parameters.
-- `IConfigLoader`: Abstract source loader (supporting `.qs2`, `.rds`, `.qs`, and
-  future YAML/HDF5 formats).
-- `IOutputSink`: Abstract destination sink (supporting R objects, CSV, HDF5, and
+  runtime parameters, supporting HDF5 setups, `--checkpoint-interval`, `--resume`,
+  and `--snapshot-interval`.
+- `HDF5Reader`: Reads simulation problem definitions directly from `.h5` files into
+  pure C++ configurations without R runtime dependencies.
+- `HDF5Writer` & `XDMFWriter`: Writes compressed, chunked spatial iteration grids
+  to `output.h5` and ParaView-compatible `2DCoRectMesh` temporal collections to `output.xdmf`.
+- `write_checkpoint` & `read_checkpoint`: Full-state serialization of transport and
+  geochemical fields into standalone HDF5 checkpoint archives (`checkpoint_<iter>.hdf5`).
+- `IConfigLoader`: Abstract source loader (supporting `.h5`, `.qs2`, `.rds`, `.qs`).
+- `IOutputSink`: Abstract destination sink (supporting HDF5/XDMF, R objects, CSV, and
   `NullOutputSink` for headless benchmarking).
 
 ---
