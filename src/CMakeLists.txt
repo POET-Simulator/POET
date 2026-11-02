@@ -1,9 +1,11 @@
 include(FetchContent)
 FetchContent_Declare(
-  cli11
-  QUIET 
-  GIT_REPOSITORY https://github.com/CLIUtils/CLI11.git
-  GIT_TAG v2.5.0
+	cli11
+	QUIET
+	GIT_REPOSITORY
+	https://github.com/CLIUtils/CLI11.git
+	GIT_TAG
+	v2.5.0
 )
 FetchContent_MakeAvailable(cli11)
 
@@ -11,50 +13,53 @@ add_library(POET_RCompat Base/RCompat.cpp)
 target_link_libraries(POET_RCompat PRIVATE RRuntime)
 
 add_library(POETLib
-  Init/InitialList.cpp 
-  Init/GridInitializer.cpp 
-  Init/DiffusionInitializer.cpp
-  Init/ChemistryInitializer.cpp
-  Core/SimulationState.cpp
-  Core/SimulationLoop.cpp
-  Core/SimulationMaster.cpp
-  Core/SimulationWorker.cpp
-  IO/CommandLineParser.cpp
-  DataStructures/Field.cpp
-  Transport/DiffusionModule.cpp
-  Chemistry/WorkDispatcher.cpp
-  Chemistry/ChemistryMaster.cpp
-  Chemistry/ChemistryWorker.cpp
-  Chemistry/Surrogates/AiSurrogateHook.cpp
-  Chemistry/Surrogates/Keys/KeyBuilder.cpp
-  Chemistry/Surrogates/Transformations/RateTransformer.cpp
-  Chemistry/Surrogates/DHT/DHT.c
-  Chemistry/Surrogates/DHT/HashFunctions.cpp
-  Chemistry/Surrogates/DHT/DhtCache.cpp
-  Chemistry/Surrogates/Interpolation/InterpolationEngine.cpp
-  Chemistry/Surrogates/PHT/ProximityHashTable.cpp
-  Chemistry/Surrogates/PHT/PhtCache.cpp
-  Chemistry/Surrogates/SurrogatePipeline.cpp
+	Init/InitialList.cpp
+	Init/GridInitializer.cpp
+	Init/DiffusionInitializer.cpp
+	Init/ChemistryInitializer.cpp
+	Core/SimulationState.cpp
+	Core/SimulationLoop.cpp
+	Core/SimulationMaster.cpp
+	Core/SimulationWorker.cpp
+	IO/CommandLineParser.cpp
+	DataStructures/Field.cpp
+	Transport/DiffusionModule.cpp
+	Chemistry/WorkDispatcher.cpp
+	Chemistry/ChemistryMaster.cpp
+	Chemistry/ChemistryWorker.cpp
+	Chemistry/Surrogates/AiSurrogateHook.cpp
+	Chemistry/Surrogates/Keys/KeyBuilder.cpp
+	Chemistry/Surrogates/Transformations/RateTransformer.cpp
+	Chemistry/Surrogates/DHT/DHT.c
+	Chemistry/Surrogates/DHT/HashFunctions.cpp
+	Chemistry/Surrogates/DHT/DhtCache.cpp
+	Chemistry/Surrogates/Interpolation/InterpolationEngine.cpp
+	Chemistry/Surrogates/PHT/ProximityHashTable.cpp
+	Chemistry/Surrogates/PHT/PhtCache.cpp
+	Chemistry/Surrogates/SurrogatePipeline.cpp
 )
 
 set(POET_TUG_APPROACH "Implicit" CACHE STRING "tug numerical approach to use")
 set_property(CACHE POET_TUG_APPROACH PROPERTY STRINGS "Implicit" "Explicit")
 
-if (POET_TUG_APPROACH STREQUAL "Implicit")
-  target_compile_definitions(POETLib PRIVATE POET_TUG_BTCS)
-elseif (POET_TUG_APPROACH STREQUAL "Explicit")
-  target_compile_definitions(POETLib PRIVATE POET_TUG_FTCS)
+if(POET_TUG_APPROACH STREQUAL "Implicit")
+	target_compile_definitions(POETLib PRIVATE POET_TUG_BTCS)
+elseif(POET_TUG_APPROACH STREQUAL "Explicit")
+	target_compile_definitions(POETLib PRIVATE POET_TUG_FTCS)
 endif()
 
-target_include_directories(POETLib PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}")
-target_link_libraries(
-  POETLib 
-  PUBLIC POET_RCompat
-  PUBLIC RRuntime
-  PUBLIC IPhreeqcPOET
-  PUBLIC tug
-  PUBLIC MPI::MPI_C
-  PUBLIC CLI11::CLI11
+target_include_directories(POETLib
+	PUBLIC
+		"${CMAKE_CURRENT_SOURCE_DIR}"
+		"${CMAKE_CURRENT_BINARY_DIR}"
+)
+target_link_libraries(POETLib
+	PUBLIC POET_RCompat
+	PUBLIC RRuntime
+	PUBLIC litephreeqc
+	PUBLIC tug
+	PUBLIC MPI::MPI_C
+	PUBLIC CLI11::CLI11
 )
 
 target_compile_definitions(POETLib PUBLIC STRICT_R_HEADERS OMPI_SKIP_MPICXX)
@@ -74,7 +79,7 @@ target_compile_definitions(POETLib PUBLIC STRICT_R_HEADERS OMPI_SKIP_MPICXX)
 #   target_compile_definitions(poetlib PRIVATE POET_PHT_ADD)
 # endif()
 
-file(READ "${PROJECT_SOURCE_DIR}/R_lib/kin_r_library.R" R_KIN_LIB )
+file(READ "${PROJECT_SOURCE_DIR}/R_lib/kin_r_library.R" R_KIN_LIB)
 file(READ "${PROJECT_SOURCE_DIR}/R_lib/init_r_lib.R" R_INIT_LIB)
 file(READ "${PROJECT_SOURCE_DIR}/R_lib/ai_surrogate_model.R" R_AI_SURROGATE_LIB)
 
