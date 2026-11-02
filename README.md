@@ -11,7 +11,7 @@ original MPI-based Distributed Hash Table.
 
 ![POET's Coupling Scheme](./docs/POET_scheme.svg)
 
-## Parsed code documentiation
+## Parsed Code Documentation
 
 A parsed version of POET's documentation can be found at [Gitlab
 pages](https://naaice.git-pages.gfz.de/poet).
@@ -19,10 +19,28 @@ pages](https://naaice.git-pages.gfz.de/poet).
 ## Architecture & Internal Design
 
 POET features a modular, decoupled C++20 architecture designed for high maintainability, extensibility, and testability:
-- **Declarative Entry Point**: `src/poet.cpp` delegates immediately to `SimulationMaster` (Rank 0) and `SimulationWorker` (Ranks > 0).
-- **Decoupled State Management**: `SimulationState` coordinates physical transport and chemical reactions with directional, explicit synchronization.
-- **Hook-driven Simulation Loop**: `SimulationLoop` manages the execution phases and notifies lifecycle hooks (`ISimulationHook`) for AI surrogates and iteration snapshot exports.
-- **Worker Acceleration**: Distributed work scheduling via `WorkDispatcher` with spatial interleaving and generic caching (`IChemistryCache`).
+- **Declarative Entry Points**: `src/poet.cpp` and `src/initializer.cpp`
+  delegate immediately to dedicated orchestrators with instantaneous CLI option
+  parsing.
+- **Modular Preprocessing (`poet_init`)**: Dedicated CLI tool backed by
+  single-responsibility initializers (`GridInitializer`, `DiffusionInitializer`,
+  `ChemistryInitializer`) performing native C++ grid expansion and
+  deduplication.
+- **Decoupled Domain Models**: Pure C++ configurations (`DiffusionConfig.hpp`,
+  `ChemistryConfig.hpp`) eliminate circular dependencies between initialization
+  and the transport/chemistry engines.
+- **Decoupled State Management**: `SimulationState` coordinates physical
+  transport and chemical reactions with directional, explicit synchronization.
+- **Hook-driven Simulation Loop**: `SimulationLoop` manages the execution phases
+  and notifies lifecycle hooks (`ISimulationHook`) for AI surrogates and
+  iteration snapshot exports.
+- **Multi-Tier Surrogate Pipeline**: Worker-level acceleration orchestrated via
+  `SurrogatePipeline` unifying exact-match caching (L1 DHT) and local proximity
+  interpolation (L2 PHT) behind `IChemistryCache` with geochemical fallback to
+  `litephreeqc`.
+- **Distributed Scheduling**: Work distribution via `WorkDispatcher` with
+  spatial interleaving to prevent DHT hot spots and ensure dynamic load
+  balancing.
 
 For full architectural diagrams, execution sequences, and developer guides, please see [POET Architecture Documentation](docs/Architecture.md).
 
@@ -104,15 +122,12 @@ During the generation of Makefiles, various options can be specified
 via `cmake -D <option>=<value> [...]`. Currently, there are the
 following available options:
 
-- **POET_DHT_Debug**=_boolean_ - toggles the output of detailed
-  statistics about DHT usage. Defaults to _OFF_.
-- **POET_ENABLE_TESTING**=_boolean_ - enables small set of unit tests
-  (more to come). Defaults to _OFF_.
-- **POET_PHT_ADDITIONAL_INFO**=_boolean_ - enabling the count of
-  accesses to one PHT bucket. Use with caution, as things will get
-  slowed down significantly. Defaults to _OFF_.
-- **POET_PREPROCESS_BENCHS**=*boolean* - enables the preprocessing of
-  predefined models/benchmarks. Defaults to *ON*.
+- **POET_PREPROCESS_BENCHS**=*boolean* - enables preprocessing of
+  predefined models/benchmarks via `poet_init`. Defaults to *ON*.
+- **POET_ENABLE_TESTING**=*boolean* - enables building the Google Test
+  suite (`testPOET`). Defaults to *OFF*.
+- **BUILD_DOC**=*boolean* - enables generating documentation with
+  Doxygen. Defaults to *OFF*.
   
 ### Example: Build from scratch
 
@@ -193,19 +208,18 @@ The following parameters can be set:
 
 | Option                      | Value        | Description                                                                      |
 |-----------------------------|--------------|----------------------------------------------------------------------------------|
-| **--work-package-size=**    | _1..n_       | size of work packages (defaults to _5_)                                          |
-| **-P, --progress**          |              | show progress bar                                                                |
+| **-w, --work-package-size** | _1..n_       | size of work packages (defaults to _32_)                                         |
+| **-P, --progress**          |              | show progress bar during chemistry calculation                                   |
 | **--ai-surrogate**          |              | activates the AI surrogate chemistry model (defaults to _OFF_)                   |
-| **--dht**                   |              | enabling DHT usage (defaults to _OFF_)                                           |
+| **--dht**                   |              | enable DHT caching (defaults to _OFF_)                                           |
+| **--dht-size**              | _1..n_       | size of DHT per process in megabytes (defaults to _1500_)                        |
+| **--dht-snaps**             | _0-2_        | disable or enable storage of DHT snapshots (defaults to _0_)                     |
+| **--interp**                |              | enable PHT proximity interpolation (defaults to _OFF_)                           |
+| **--interp-size**           | _1..n_       | size of PHT (interpolation) per process in megabytes (defaults to _100_)         |
+| **--interp-min**            | _1..n_       | minimum entries in PHT bucket needed to start interpolation (defaults to _5_)    |
+| **--interp-bucket-entries** | _1..n_       | maximum entries to store in one PHT bucket (defaults to _20_)                     |
 | **--qs**                    |              | store results using qs::qsave() (.qs extension) instead of default qs2 (.qs2)    |
 | **--rds**                   |              | store results using saveRDS() (.rds extension) instead of default qs2 (.qs2)    |
-| **--dht-strategy=**         | _0-1_        | change DHT strategy. **NOT IMPLEMENTED YET** (Defaults to _0_)                   |
-| **--dht-size=**             | _1-n_        | size of DHT per process involved in megabyte (defaults to _1000 MByte_)          |
-| **--dht-snaps=**            | _0-2_        | disable or enable storage of DHT snapshots                                       |
-| **--dht-file=**             | `<SNAPSHOT>` | initializes DHT with the given snapshot file                                     |
-| **--interp-size**           | _1-n_        | size of PHT (interpolation) per process in megabyte                              |
-| **--interp-bucket-entries** | _1-n_        | number of entries to store at maximum in one PHT bucket                          |
-| **--interp-min**            | _1-n_        | number of entries in PHT bucket needed to start interpolation                    |
 
 #### Additions to `dht-snaps`
 
@@ -308,17 +322,18 @@ issue tracker or E-Mail.
 `poet_init` can be used as follows:
 
 ```sh
-./poet_init [-o, --output output_file] [-s, --setwd]  <script.R>
+./poet_init [OPTIONS] <script.R>
 ```
 
-where: 
+where options include:
 
-- **output** - name of the output file (defaults to the input file
-  name with the extension `.qs2`)
-- **setwd** - set the working directory to the directory of the input
-  file (e.g. to allow relative paths in the input script). However,
-  the output file will be stored in the directory from which
-  `poet_init` was called.
+- **`-o, --output, -n, --name <file>`**: Name of the output file without
+  extension (defaults to the input script name in the current directory with
+  extension `.qs2`).
+- **`-s, --setwd`**: Set the working directory to the directory of the input
+  script (to resolve relative file paths for databases, PQC input files, etc.).
+- **`-r, --rds`**: Save serialized setup as `.rds` file instead of `.qs2`.
+- **`-q, --qs`**: Save serialized setup as `.qs` file instead of `.qs2`.
 
 ## About the usage of MPI_Wtime()
 
