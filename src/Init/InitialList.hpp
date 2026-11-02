@@ -117,7 +117,9 @@ private:
 
   // Diffusion & Chemistry serialized Rcpp lists
   Rcpp::List boundaries_;
+  Rcpp::List raw_boundaries_;
   Rcpp::List inner_boundaries_;
+  Rcpp::List raw_inner_boundaries_;
   Rcpp::List alpha_x_;
   Rcpp::List alpha_y_;
   Rcpp::List chem_hooks_;

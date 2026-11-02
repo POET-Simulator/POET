@@ -41,6 +41,44 @@ void InitialList::initializeFromList(const Rcpp::List &setup) {
   }
 
   // 2. Diffusion initialization
+  if (setup.containsElementNamed(DIFFUSION_KEY)) {
+    Rcpp::List diff_input = setup[DIFFUSION_KEY];
+    if (diff_input.containsElementNamed("boundaries") &&
+        !Rf_isNull(diff_input["boundaries"])) {
+      this->raw_boundaries_ = diff_input["boundaries"];
+    }
+    if (diff_input.containsElementNamed("inner_boundaries") &&
+        !Rf_isNull(diff_input["inner_boundaries"])) {
+      this->raw_inner_boundaries_ = diff_input["inner_boundaries"];
+    }
+  }
+
+  // Collect any solution IDs used in boundaries/inner_boundaries into pqc_ids_
+  std::set<int> all_pqc_ids(this->pqc_ids_.begin(), this->pqc_ids_.end());
+  if (this->raw_boundaries_.size() > 0 && this->raw_boundaries_.hasAttribute("names")) {
+    std::vector<std::string> side_names =
+        Rcpp::as<std::vector<std::string>>(this->raw_boundaries_.names());
+    for (const auto &side : side_names) {
+      if (this->raw_boundaries_.containsElementNamed(side.c_str())) {
+        Rcpp::List side_list = this->raw_boundaries_[side];
+        if (side_list.containsElementNamed("sol_id")) {
+          Rcpp::NumericVector sol_ids = side_list["sol_id"];
+          for (int i = 0; i < sol_ids.size(); ++i) {
+            all_pqc_ids.insert(static_cast<int>(sol_ids[i]));
+          }
+        }
+      }
+    }
+  }
+  if (this->raw_inner_boundaries_.size() > 0 &&
+      this->raw_inner_boundaries_.containsElementNamed("sol_id")) {
+    Rcpp::NumericVector inner_sols = this->raw_inner_boundaries_["sol_id"];
+    for (int i = 0; i < inner_sols.size(); ++i) {
+      all_pqc_ids.insert(static_cast<int>(inner_sols[i]));
+    }
+  }
+  this->pqc_ids_.assign(all_pqc_ids.begin(), all_pqc_ids.end());
+
   DiffusionInitResult diff_res = DiffusionInitializer::initialize(
       setup[DIFFUSION_KEY], grid_res.pqc_mat, grid_res.transport_names,
       grid_res.n_cols, grid_res.n_rows, grid_res.dim, grid_res.s_x, grid_res.s_y,
@@ -56,7 +94,7 @@ void InitialList::initializeFromList(const Rcpp::List &setup) {
   ChemistryInitResult chem_res = ChemistryInitializer::initialize(
       setup[CHEMISTRY_KEY], grid_res.n_cols * grid_res.n_rows,
       grid_res.database, grid_res.pqc_script, grid_res.with_h0_o0,
-      grid_res.with_redox, grid_res.pqc_ids);
+      grid_res.with_redox, this->pqc_ids_);
   this->chemistry_params_ = chem_res.params;
   this->chem_hooks_ = chem_res.chem_hooks_rcpp;
   this->dht_species_ = chem_res.params.dht_species;
@@ -255,12 +293,12 @@ void InitialList::exportHDF5(const std::string &filePath) {
     diffGroup.createDataSet("Alpha/y", alpha_y_field[alpha_y_field.GetProps()[0]]);
   }
 
-  if (this->boundaries_.size() > 0 && this->boundaries_.hasAttribute("names")) {
+  if (this->raw_boundaries_.size() > 0 && this->raw_boundaries_.hasAttribute("names")) {
     auto boundGroup = diffGroup.createGroup("Boundaries");
-    std::vector<std::string> side_names = Rcpp::as<std::vector<std::string>>(this->boundaries_.names());
+    std::vector<std::string> side_names = Rcpp::as<std::vector<std::string>>(this->raw_boundaries_.names());
     for (const auto &side : side_names) {
-      if (this->boundaries_.containsElementNamed(side.c_str())) {
-        Rcpp::List side_list = this->boundaries_[side];
+      if (this->raw_boundaries_.containsElementNamed(side.c_str())) {
+        Rcpp::List side_list = this->raw_boundaries_[side];
         if (side_list.containsElementNamed("cell") &&
             side_list.containsElementNamed("sol_id")) {
           Rcpp::NumericVector cells = side_list["cell"];
