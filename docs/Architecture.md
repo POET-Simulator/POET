@@ -2,15 +2,57 @@
 
 ## 1. Overview & Architectural Philosophy
 
-**POET** (*Potsdam rEactive Transport simulator*) is a high-performance, MPI-parallel simulation framework coupling physical transport (diffusion/advection via [tug](file:///home/max/repo/poet/ext/tug)) with geochemical reaction calculations ([litephreeqc](file:///home/max/repo/poet/ext/litephreeqc)) and surrogate acceleration models (Distributed Hash Tables, Proximity Interpolation, and AI surrogate models).
+**POET** (*Potsdam rEactive Transport simulator*) is a high-performance,
+MPI-parallel simulation framework coupling physical transport
+(diffusion/advection via [tug](../ext/tug)) with geochemical reaction
+calculations ([litephreeqc](../ext/litephreeqc)) and surrogate acceleration
+models (Distributed Hash Tables, Proximity Interpolation, and AI surrogate
+models).
 
-The codebase is structured around modern C++20 principles emphasizing **separation of concerns**, **loose coupling**, and **extensibility**:
-- **Minimal Entry Point**: [src/poet.cpp](file:///home/max/repo/poet/src/poet.cpp) serves as a concise, declarative bootstrap script (~70 lines), delegating orchestration immediately to dedicated master and worker entities.
-- **Symmetrical Orchestration**: The simulation is cleanly split into `SimulationMaster` (Rank 0 coordinator) and `SimulationWorker` (distributed compute ranks > 0).
-- **Explicit State Encapsulation**: A central `SimulationState` manages grid properties and data exchange between physical transport and chemical reactions, completely preventing circular dependencies.
-- **Observer / Hook-driven Execution**: Iteration lifecycles are governed by `SimulationLoop`, allowing components (AI predictors, I/O exporters, diagnostics) to subscribe via `ISimulationHook`.
-- **Abstract Acceleration & Caching**: Worker-level acceleration is unified behind the `IChemistryCache` interface, while master-level AI acceleration is decoupled as a lifecycle hook.
-- **Test-Driven Architecture**: The entire core is tested with Google Test (`GTest::gtest`), allowing in-memory and headless testing without file I/O or active MPI clusters.
+The codebase produces two primary executables:
+1. **`poet`**: The distributed MPI reactive transport simulation engine
+   orchestrating parallel coupled physics, caching tiers, and geochemical
+   computations.
+2. **`poet_init`**: The standalone pre-processing CLI tool that compiles
+   user-defined R simulation setups into binary configuration archives (`.qs2`,
+   `.rds`, `.qs`).
+
+The codebase is structured around modern C++20/C++17 principles emphasizing
+**separation of concerns**, **loose coupling**, and **extensibility**:
+- **Minimal, Declarative Entry Points**: Both [src/poet.cpp](../src/poet.cpp)
+  (~70 lines) and [src/initializer.cpp](../src/initializer.cpp) (~115 lines)
+  serve as concise bootstrap entry points, validating CLI options immediately
+  before delegating to dedicated orchestrators.
+- **Symmetrical Orchestration**: The simulation engine is cleanly split into
+  `SimulationMaster` (Rank 0 coordinator) and `SimulationWorker` (distributed
+  compute ranks > 0).
+- **Decoupled Domain Configurations**: Core physics and chemistry modules depend
+  strictly on pure C++ domain models
+  ([`src/Transport/DiffusionConfig.hpp`](../src/Transport/DiffusionConfig.hpp)
+  and
+  [`src/Chemistry/ChemistryConfig.hpp`](../src/Chemistry/ChemistryConfig.hpp)),
+  eliminating inverted dependencies on R runtime wrappers or initialization
+  classes.
+- **Modular Initialization Layer**: High-level problem definitions are parsed by
+  single-responsibility initializers
+  ([`GridInitializer`](../src/Init/GridInitializer.hpp),
+  [`DiffusionInitializer`](../src/Init/DiffusionInitializer.hpp),
+  [`ChemistryInitializer`](../src/Init/ChemistryInitializer.hpp)) orchestrated
+  by [`InitialList`](../src/Init/InitialList.hpp), performing grid expansion and
+  deduplication natively in C++.
+- **Explicit State Encapsulation**: A central `SimulationState` manages grid
+  properties and data exchange between physical transport and chemical
+  reactions, completely preventing circular dependencies.
+- **Observer / Hook-driven Execution**: Iteration lifecycles are governed by
+  `SimulationLoop`, allowing components (AI predictors, I/O exporters,
+  diagnostics) to subscribe via `ISimulationHook`.
+- **Multi-Tier Surrogate Pipeline**: Worker-level acceleration is orchestrated
+  by `SurrogatePipeline` unifying exact-match caching (L1 DHT) and local
+  proximity interpolation (L2 PHT) behind the `IChemistryCache` interface, while
+  master-level AI acceleration is decoupled as a lifecycle hook.
+- **Test-Driven Architecture**: The entire core is tested with Google Test
+  (`GTest::gtest`), allowing in-memory and headless testing without file I/O or
+  active MPI clusters.
 
 ---
 
@@ -18,9 +60,24 @@ The codebase is structured around modern C++20 principles emphasizing **separati
 
 ```mermaid
 flowchart TD
-    subgraph CLI_LAYER["Entry & CLI Layer"]
+    subgraph PREPROC["Preprocessing & Initialization (poet_init)"]
+        InitCLI["main() in initializer.cpp<br/>(CLI11 Parser: -o/-n, -s, -r, -q)"]
+        InitList["InitialList Orchestrator"]
+        GridInit["GridInitializer<br/>(Native Grid Expansion & Deduplication)"]
+        DiffInit["DiffusionInitializer<br/>(Boundary & Alpha Processing)"]
+        ChemInit["ChemistryInitializer<br/>(Species, Hooks & AI Verification)"]
+        BinOutput["Binary Output Archive<br/>(.qs2 default, .rds, .qs)"]
+
+        InitCLI --> InitList
+        InitList --> GridInit
+        InitList --> DiffInit
+        InitList --> ChemInit
+        InitList --> BinOutput
+    end
+
+    subgraph CLI_LAYER["Runtime Entry & CLI Layer (poet)"]
         Main["main() in poet.cpp"]
-        Parser["CommandLineParser<br/>(CLI11 & R Input Parsing)"]
+        Parser["CommandLineParser<br/>(CLI11 & Runtime Options)"]
     end
 
     subgraph ORCHESTRATION["Orchestration Layer"]
@@ -29,7 +86,7 @@ flowchart TD
     end
 
     subgraph ENGINE["Core Engine & State Management"]
-        Loop["SimulationLoop<br/>(Event/Hook Dispatcher)"]
+        Loop["SimulationLoop<br/>(Event & Hook Dispatcher)"]
         State["SimulationState<br/>(Transport & Chemistry Fields)"]
     end
 
@@ -41,14 +98,20 @@ flowchart TD
 
     subgraph SOLVERS["Coupled Solvers & Distribution"]
         Diffusion["DiffusionModule<br/>(tug / BTCS / FTCS)"]
+        ChemMaster["ChemistryMaster<br/>(Work Package Orchestrator)"]
         Dispatcher["WorkDispatcher<br/>(Spatial Interleaving & MPI Scheduling)"]
     end
 
     subgraph WORKERS["Distributed MPI Worker Execution"]
-        ChemWorker["ChemistryWorker / WorkerLoop"]
-        Cache["IChemistryCache<br/>(DHT / PHT Interpolation)"]
-        Phreeqc["PhreeqcRunner<br/>(litephreeqc)"]
+        ChemWorker["SimulationWorker / ChemistryWorker"]
+        Pipeline["SurrogatePipeline<br/>(IChemistryCache)"]
+        L1Cache["L1: DhtCache (Exact DHT)"]
+        L2Cache["L2: PhtCache (Interpolation)"]
+        Phreeqc["PhreeqcRunner<br/>(litephreeqc Fallback)"]
     end
+
+    BinOutput -.->|Loaded by| Master
+    BinOutput -.->|Metadata to| Worker
 
     Main --> Parser
     Main -->|Rank == 0| Master
@@ -56,30 +119,58 @@ flowchart TD
 
     Master --> State
     Master --> Loop
+    Master --> Diffusion
+    Master --> ChemMaster
+    ChemMaster --> Dispatcher
+
     Loop --> Hooks
     Loop --> Diffusion
-    Loop --> Dispatcher
+    Loop --> ChemMaster
 
-    Dispatcher == MPI Messages ==> ChemWorker
-    ChemWorker --> Cache
-    ChemWorker --> Phreeqc
+    Dispatcher == MPI Work Packages ==> ChemWorker
+    ChemWorker --> Pipeline
+    Pipeline --> L1Cache
+    Pipeline -->|Miss| L2Cache
+    Pipeline -->|Miss| Phreeqc
 ```
 
 ---
 
-## 3. Execution Lifecycle & Entry Point
+## 3. Execution Lifecycle & Entry Points
 
-### 3.1 Bootstrap in `poet.cpp`
-The application entry point in [src/poet.cpp](file:///home/max/repo/poet/src/poet.cpp) is strictly declarative:
+### 3.1 Pre-processing Lifecycle in `poet_init`
+The standalone pre-processor in [`src/initializer.cpp`](../src/initializer.cpp)
+compiles R problem scripts into binary simulation archives:
+1. **Instant CLI Evaluation**: CLI11 processes command line arguments (`-s` /
+   `--setwd`, `-o` / `-n` / `--output`, `-r` / `--rds`, `-q` / `--qs`) before
+   booting the R runtime, allowing immediate help displays without
+   initialization overhead.
+2. **Directory Alignment**: Automatically aligns the active working directory
+   with the input script path when requested (`-s`), resolving relative file
+   paths predictably.
+3. **Embedded Runtime Boot**: Boots an isolated RInside instance and loads
+   embedded library helpers.
+4. **Subsystem Parsing**: Invokes `InitialList::initializeFromList()` to
+   delegate configuration to `GridInitializer`, `DiffusionInitializer`, and
+   `ChemistryInitializer`.
+5. **Serialization**: Serializes the structured list into `.qs2` (default
+   high-performance format), `.rds`, or `.qs`.
+
+### 3.2 Simulation Engine Lifecycle in `poet.cpp`
+The application entry point in [`src/poet.cpp`](../src/poet.cpp) is strictly
+declarative:
 1. Initializes MPI environment via `MPI_Init`.
 2. Initializes the embedded R runtime singleton (`RInsidePOET::getInstance()`).
-3. Delegates argument parsing and runtime file validation to `CommandLineParser::parse()`.
+3. Delegates argument parsing and runtime file validation to
+   `CommandLineParser::parse()`.
 4. Branches based on process rank:
-   - **Rank 0**: Instantiates `SimulationMaster`, invokes `master.initialize()`, `master.run()`, and `master.finalize()`.
-   - **Rank > 0**: Instantiates `SimulationWorker`, invokes `worker.initialize()`, and executes `worker.run()`.
+   - **Rank 0**: Instantiates `SimulationMaster`, invokes `master.initialize()`,
+     `master.run()`, and `master.finalize()`.
+   - **Rank > 0**: Instantiates `SimulationWorker`, invokes
+     `worker.initialize()`, and executes `worker.run()`.
 5. Cleans up via `MPI_Finalize`.
 
-### 3.2 Lifecycle Sequence Diagram
+### 3.3 Simulation Lifecycle Sequence Diagram
 
 ```mermaid
 sequenceDiagram
@@ -91,6 +182,7 @@ sequenceDiagram
     participant Loop as SimulationLoop
     participant State as SimulationState
     participant Worker as SimulationWorker (Rank > 0)
+    participant Pipe as SurrogatePipeline
 
     Terminal->>Poet: mpirun -np N ./poet [args]
     Poet->>CLI: CommandLineParser::parse(...)
@@ -113,12 +205,19 @@ sequenceDiagram
             Loop->>Loop: notify(PRE_CHEMISTRY) [AI Prediction]
             
             Loop->>Worker: WorkDispatcher::sendPackages()
-            Worker->>Worker: Cache Lookup & Phreeqc Run
+            Worker->>Pipe: evaluatePackage(wp, dt)
+            Pipe->>Pipe: L1 DHT Lookup (Exact)
+            opt L1 Miss
+                Pipe->>Pipe: L2 PHT Lookup (Interpolation)
+            end
+            opt L2 Miss
+                Pipe->>Worker: Run litephreeqc
+            end
             Worker-->>Loop: WorkDispatcher::recvResults()
             
-            Loop->>Loop: notify(POST_CHEMISTRY) [AI Training]
+            Loop->>Loop: notify(POST_CHEMISTRY) [AI Training Data]
             Loop->>State: syncChemistryToTransport()
-            Loop->>Loop: notify(ITERATION_END) [Output Snapshot]
+            Loop->>Loop: notify(ITERATION_END) [Snapshot Export]
         end
         
         Poet->>Master: finalize() (Export timings & break worker loops)
@@ -136,27 +235,36 @@ sequenceDiagram
 ## 4. Component Deep Dives
 
 ### 4.1 State Management: `SimulationState`
-- **Header**: [`src/Core/SimulationState.hpp`](file:///home/max/repo/poet/src/Core/SimulationState.hpp)
-- **Source**: [`src/Core/SimulationState.cpp`](file:///home/max/repo/poet/src/Core/SimulationState.cpp)
+- **Header**: [`src/Core/SimulationState.hpp`](../src/Core/SimulationState.hpp)
+- **Source**: [`src/Core/SimulationState.cpp`](../src/Core/SimulationState.cpp)
 
-Previously, `DiffusionModule` and `ChemistryModule` directly updated each other's internal `Field` references, causing tight cyclic coupling. `SimulationState` resolves this by acting as the single source of truth:
+Previously, physical transport and chemical modules directly updated each
+other's internal `Field` references, causing tight cyclic coupling.
+`SimulationState` resolves this by acting as the single source of truth:
 - Encapsulates `transport_field_` and `chemistry_field_`.
 - Enforces explicit dimension parity checks during initialization.
 - Provides directional, validated synchronization:
-  - `syncTransportToChemistry()`: Transfers conserved transported species into the reactive chemistry field.
-  - `syncChemistryToTransport()`: Writes updated reactive concentrations back into the physical transport grid.
-  - `updateSpecies(species, source)`: Selectively overwrites specific columns (e.g. valid predictions from surrogate models).
+  - `syncTransportToChemistry()`: Transfers conserved transported species into
+    the reactive chemistry field.
+  - `syncChemistryToTransport()`: Writes updated reactive concentrations back
+    into the physical transport grid.
+  - `updateSpecies(species, source)`: Selectively overwrites specific columns
+    (e.g. valid predictions from surrogate models).
 
 ### 4.2 Simulation Loop & Extensible Hooks
-- **Headers**: [`src/Core/SimulationLoop.hpp`](file:///home/max/repo/poet/src/Core/SimulationLoop.hpp), [`src/Core/ISimulationHook.hpp`](file:///home/max/repo/poet/src/Core/ISimulationHook.hpp)
-- **Source**: [`src/Core/SimulationLoop.cpp`](file:///home/max/repo/poet/src/Core/SimulationLoop.cpp)
+- **Headers**: [`src/Core/SimulationLoop.hpp`](../src/Core/SimulationLoop.hpp), [`src/Core/ISimulationHook.hpp`](../src/Core/ISimulationHook.hpp)
+- **Source**: [`src/Core/SimulationLoop.cpp`](../src/Core/SimulationLoop.cpp)
 
-`SimulationLoop` decouples iteration mechanics from physics and I/O. The simulation progress fires events defined in `SimulationEvent`:
+`SimulationLoop` decouples iteration mechanics from physics and I/O. The
+simulation progress fires events defined in `SimulationEvent`:
 - `SIMULATION_START`: Fired once before the first iteration.
 - `ITERATION_START`: Fired at the beginning of each timestep.
-- `PRE_TRANSPORT` / `POST_TRANSPORT`: Bracket the physical diffusion/advection solve.
-- `PRE_CHEMISTRY` / `POST_CHEMISTRY`: Bracket the geochemical equilibrium calculation.
-- `ITERATION_END`: Fired after both physics and chemistry are completed and states synchronized.
+- `PRE_TRANSPORT` / `POST_TRANSPORT`: Bracket the physical diffusion/advection
+  solve.
+- `PRE_CHEMISTRY` / `POST_CHEMISTRY`: Bracket the geochemical equilibrium
+  calculation.
+- `ITERATION_END`: Fired after both physics and chemistry are completed and
+  states synchronized.
 - `SIMULATION_END`: Fired after the final iteration.
 
 Hooks receive an `IterationContext` containing:
@@ -166,34 +274,96 @@ Hooks receive an `IterationContext` containing:
 - `current_time`: Accumulated simulation time (seconds).
 
 ### 4.3 Distributed Scheduling: `WorkDispatcher`
-- **Header**: [`src/Chemistry/WorkDispatcher.hpp`](file:///home/max/repo/poet/src/Chemistry/WorkDispatcher.hpp)
-- **Source**: [`src/Chemistry/WorkDispatcher.cpp`](file:///home/max/repo/poet/src/Chemistry/WorkDispatcher.cpp)
+- **Header**: [`src/Chemistry/WorkDispatcher.hpp`](../src/Chemistry/WorkDispatcher.hpp)
+- **Source**: [`src/Chemistry/WorkDispatcher.cpp`](../src/Chemistry/WorkDispatcher.cpp)
 
-To scale geochemistry across multi-node clusters, `WorkDispatcher` manages MPI work distribution:
-- **Dynamic Partitioning**: `calculatePackageSizes(total_cells, wp_size)` slices the grid into chunks.
-- **Spatial Interleaving / Shuffling**: `shuffleField` and `unshuffleField` reorder contiguous spatial cells into interleaved packages. This disperses spatially clustered reactions across different workers, balancing compute load and avoiding hot spots in the Distributed Hash Table (DHT).
-- **Buffer Serialization**: `packBuffer` and `unpackBuffer` pack cell values alongside metadata (package size, iteration, `dt`, current simulation time, global start index) into contiguous `std::vector<double>` transfer buffers with bit-exact precision.
+To scale geochemistry across multi-node clusters, `WorkDispatcher` manages MPI
+work distribution:
+- **Dynamic Partitioning**: `calculatePackageSizes(total_cells, wp_size)` slices
+  the grid into chunks.
+- **Spatial Interleaving / Shuffling**: `shuffleField` and `unshuffleField`
+  reorder contiguous spatial cells into interleaved packages. This disperses
+  spatially clustered reactions across different workers, balancing compute load
+  and avoiding hot spots in the Distributed Hash Table (DHT).
+- **Buffer Serialization**: `packBuffer` and `unpackBuffer` pack cell values
+  alongside metadata (package size, iteration, `dt`, current simulation time,
+  global start index) into contiguous `std::vector<double>` transfer buffers
+  with bit-exact precision.
 
-### 4.4 Surrogate Acceleration: `IChemistryCache` & `AiSurrogateHook`
-- **Headers**: [`src/Chemistry/Surrogates/IChemistryCache.hpp`](file:///home/max/repo/poet/src/Chemistry/Surrogates/IChemistryCache.hpp), [`src/Chemistry/Surrogates/AiSurrogateHook.hpp`](file:///home/max/repo/poet/src/Chemistry/Surrogates/AiSurrogateHook.hpp)
-- **Source**: [`src/Chemistry/Surrogates/AiSurrogateHook.cpp`](file:///home/max/repo/poet/src/Chemistry/Surrogates/AiSurrogateHook.cpp)
+### 4.4 Multi-Tier Surrogate Acceleration: `IChemistryCache` & `SurrogatePipeline`
+- **Headers**: [`src/Chemistry/Surrogates/IChemistryCache.hpp`](../src/Chemistry/Surrogates/IChemistryCache.hpp), [`src/Chemistry/Surrogates/SurrogatePipeline.hpp`](../src/Chemistry/Surrogates/SurrogatePipeline.hpp), [`src/Chemistry/Surrogates/AiSurrogateHook.hpp`](../src/Chemistry/Surrogates/AiSurrogateHook.hpp)
+- **Sources**: [`src/Chemistry/Surrogates/SurrogatePipeline.cpp`](../src/Chemistry/Surrogates/SurrogatePipeline.cpp), [`src/Chemistry/Surrogates/AiSurrogateHook.cpp`](../src/Chemistry/Surrogates/AiSurrogateHook.cpp)
 
 POET employs multiple tiers of surrogate acceleration:
-1. **Worker-Level Caching (`IChemistryCache`)**:
-   - Generic contract: `lookup(key, result)`, `store(key, result)`, `clear()`, `getStats()`.
-   - Implemented by DHT (exact match within scientific rounding tolerance) and PHT (locally linear interpolation).
+1. **Worker-Level Multi-Tier Pipeline (`SurrogatePipeline`)**:
+   - Implements `IChemistryCache` to provide a unified cache interface.
+   - **L1 Exact Cache (`DhtCache`)**: Queries a Distributed Hash Table using
+     significant-digit scientific rounding. Returns bit-exact or tolerance-bound
+     equilibria.
+   - **L2 Proximity Cache (`PhtCache`)**: In case of an L1 miss, evaluates local
+     proximity interpolation using simplicial Delaunay/barycentric convex hulls.
+   - **Geochemical Fallback (`litephreeqc`)**: If both tiers miss, work items
+     are evaluated via the full PHREEQC numerical engine, and the resulting
+     equilibria are stored back into the caches.
 2. **Master-Level AI Surrogates (`AiSurrogateHook`)**:
    - Decoupled from the engine core through `ISimulationHook`.
-   - On `PRE_CHEMISTRY`: Runs batch inference and validation, marking accepted cells so workers skip full geochemical calculation.
-   - On `POST_CHEMISTRY`: Collects newly computed equilibria as ground-truth training targets for online learning.
+   - On `PRE_CHEMISTRY`: Runs batch inference and validation, marking accepted
+     cells so workers skip full geochemical calculation.
+   - On `POST_CHEMISTRY`: Collects newly computed equilibria as ground-truth
+     training targets for online learning.
 
-### 4.5 Configuration & I/O Abstraction
-- **Headers**: [`src/IO/SimulationConfig.hpp`](file:///home/max/repo/poet/src/IO/SimulationConfig.hpp), [`src/IO/IConfigLoader.hpp`](file:///home/max/repo/poet/src/IO/IConfigLoader.hpp), [`src/IO/IOutputSink.hpp`](file:///home/max/repo/poet/src/IO/IOutputSink.hpp)
+### 4.5 Domain Configuration & Decoupling
+- **Headers**: [`src/Transport/DiffusionConfig.hpp`](../src/Transport/DiffusionConfig.hpp), [`src/Chemistry/ChemistryConfig.hpp`](../src/Chemistry/ChemistryConfig.hpp)
+
+Physical and geochemical modules are completely decoupled from initialization
+classes:
+- **`DiffusionInit`**: Pure C++ domain configuration encapsulating spatial
+  dimensions (`s_x`, `s_y`), grid resolution (`n_cols`, `n_rows`), constant cell
+  vectors, transported species names, boundary maps (`tug::Boundary`), inner
+  boundaries (`InnerBoundaryMap`), and diffusion alpha fields.
+- **`ChemistryInit` & `ChemistryHookFunctions`**: Pure C++ domain configuration
+  encapsulating total cell count, database/script strings, redox flags, DHT/PHT
+  species lists, and hook callbacks (`dht_fill`, `dht_fuzz`, `interp_pre`,
+  `interp_post`).
+
+### 4.6 Modular Initialization Subsystem (`poet_init` & `src/Init/`)
+- **Headers**: [`src/Init/GridInitializer.hpp`](../src/Init/GridInitializer.hpp), [`src/Init/DiffusionInitializer.hpp`](../src/Init/DiffusionInitializer.hpp), [`src/Init/ChemistryInitializer.hpp`](../src/Init/ChemistryInitializer.hpp), [`src/Init/InitialList.hpp`](../src/Init/InitialList.hpp)
+- **Sources**: [`src/Init/GridInitializer.cpp`](../src/Init/GridInitializer.cpp), [`src/Init/DiffusionInitializer.cpp`](../src/Init/DiffusionInitializer.cpp), [`src/Init/ChemistryInitializer.cpp`](../src/Init/ChemistryInitializer.cpp), [`src/Init/InitialList.cpp`](../src/Init/InitialList.cpp)
+
+The legacy monolithic initialization has been replaced by modular,
+single-responsibility components:
+- **`GridInitializer`**:
+  - Performs native C++ grid expansion (`expandGridNative`), directly mapping
+    `PhreeqcMatrix` data into `poet::Field`.
+  - Performs native C++ ID deduplication via `std::set<int>` without R runtime
+    round-trips (`unique`, `sort`).
+  - Reads input files via `std::filesystem::canonical` with descriptive error
+    messaging.
+- **`DiffusionInitializer`**:
+  - Parses outer boundary conditions directly into `tug::Boundary` and inner
+    conditions into `InnerBoundaryMap`.
+  - Transposes column-major R alpha matrices to row-major order with dimension
+    parity verification.
+- **`ChemistryInitializer`**:
+  - Parses species vectors into `NamedVector<uint32_t>`.
+  - Extracts and validates custom hooks, and verifies user AI surrogate scripts
+    before runtime boot.
+- **`InitialList`**:
+  - Coordinates the three initializers and manages binary serialization
+    (`exportList()`, `importList()`).
+
+### 4.7 Configuration & I/O Abstraction
+- **Headers**: [`src/IO/SimulationConfig.hpp`](../src/IO/SimulationConfig.hpp), [`src/IO/CommandLineParser.hpp`](../src/IO/CommandLineParser.hpp), [`src/IO/IConfigLoader.hpp`](../src/IO/IConfigLoader.hpp), [`src/IO/IOutputSink.hpp`](../src/IO/IOutputSink.hpp)
 
 Provides pure C++ interfaces for configuration and output:
-- `SimulationConfig`: Native domain model with comprehensive validation (`validate()`).
-- `IConfigLoader`: Abstract source loader (supporting `.qs2`, `.rds`, `.R`, and future YAML/HDF5 formats).
-- `IOutputSink`: Abstract destination sink (supporting R objects, CSV, HDF5, and `NullOutputSink` for headless benchmarking).
+- `SimulationConfig`: Native domain model with comprehensive validation
+  (`validate()`).
+- `CommandLineParser`: Modern CLI11-based command line parsing for `poet`
+  runtime parameters.
+- `IConfigLoader`: Abstract source loader (supporting `.qs2`, `.rds`, `.qs`, and
+  future YAML/HDF5 formats).
+- `IOutputSink`: Abstract destination sink (supporting R objects, CSV, HDF5, and
+  `NullOutputSink` for headless benchmarking).
 
 ---
 
@@ -273,21 +443,41 @@ private:
 
 ## 6. Testing Strategy
 
-All unit and module tests are implemented using **Google Test** in the [`test/`](file:///home/max/repo/poet/test) directory.
+All unit and module tests are implemented using **Google Test** in the [`test/`](../test/) directory.
 
 ### Running Tests
 Execute the automated test suite via Ninja:
 ```bash
 ninja -C build check
 ```
+Or execute the Google Test binary directly:
+```bash
+./build/test/testPOET
+```
 
 ### Running Specific Test Suites
 Filter tests by name using the standard Google Test filter flag:
 ```bash
+# Core and state management tests
 ./build/test/testPOET --gtest_filter="SimulationStateTest.*"
-./build/test/testPOET --gtest_filter="WorkDispatcherTest.*"
 ./build/test/testPOET --gtest_filter="SimulationLoopTest.*"
 ./build/test/testPOET --gtest_filter="CommandLineParserTest.*"
+
+# Initializer subsystem tests
+./build/test/testPOET --gtest_filter="GridInitializerTest.*"
+./build/test/testPOET --gtest_filter="DiffusionInitializerTest.*"
+./build/test/testPOET --gtest_filter="ChemistryInitializerTest.*"
+
+# Chemistry and surrogate pipeline tests
+./build/test/testPOET --gtest_filter="SurrogatePipelineTest.*"
+./build/test/testPOET --gtest_filter="WorkDispatcherTest.*"
+./build/test/testPOET --gtest_filter="DhtCacheTest.*"
+```
+
+### Running Benchmark Generation
+To compile all benchmark problem scripts into `.qs2` binary files via `poet_init`:
+```bash
+ninja -C build benchmarks
 ```
 
 ### Writing a New Test Case
