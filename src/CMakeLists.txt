@@ -9,7 +9,32 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(cli11)
 
-add_library(POET_RCompat Base/RCompat.cpp)
+set(HIGHFIVE_UNIT_TESTS OFF CACHE BOOL "" FORCE)
+set(HIGHFIVE_EXAMPLES OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(
+	highfive
+	QUIET
+	GIT_REPOSITORY
+	https://github.com/highfive-devs/highfive.git
+	GIT_TAG
+	v3.0.0
+)
+FetchContent_MakeAvailable(highfive)
+
+find_package(tinyxml2 QUIET)
+if (NOT TARGET tinyxml2::tinyxml2)
+	FetchContent_Declare(
+		tinyxml2
+		QUIET
+		GIT_REPOSITORY
+		https://github.com/leethomason/tinyxml2.git
+		GIT_TAG
+		10.0.0
+	)
+	FetchContent_MakeAvailable(tinyxml2)
+endif()
+
+add_library(POET_RCompat OBJECT Base/RCompat.cpp)
 target_link_libraries(POET_RCompat PRIVATE RRuntime)
 
 add_library(POETLib
@@ -22,6 +47,10 @@ add_library(POETLib
 	Core/SimulationMaster.cpp
 	Core/SimulationWorker.cpp
 	IO/CommandLineParser.cpp
+	IO/checkpoint.cpp
+	IO/HDF5Reader.cpp
+	IO/HDF5Writer.cpp
+	IO/XDMFWriter.cpp
 	DataStructures/Field.cpp
 	Transport/DiffusionModule.cpp
 	Chemistry/WorkDispatcher.cpp
@@ -60,6 +89,8 @@ target_link_libraries(POETLib
 	PUBLIC tug
 	PUBLIC MPI::MPI_C
 	PUBLIC CLI11::CLI11
+	PUBLIC HighFive::HighFive
+	PUBLIC tinyxml2::tinyxml2
 )
 
 target_compile_definitions(POETLib PUBLIC STRICT_R_HEADERS OMPI_SKIP_MPICXX)
@@ -86,11 +117,11 @@ file(READ "${PROJECT_SOURCE_DIR}/R_lib/ai_surrogate_model.R" R_AI_SURROGATE_LIB)
 configure_file(poet.hpp.in poet.hpp @ONLY)
 
 add_executable(poet poet.cpp)
-target_link_libraries(poet PRIVATE POETLib MPI::MPI_C RRuntime CLI11::CLI11)
+target_link_libraries(poet PRIVATE POETLib POET_RCompat MPI::MPI_C RRuntime CLI11::CLI11)
 target_include_directories(poet PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 
 add_executable(poet_init initializer.cpp)
-target_link_libraries(poet_init PRIVATE POETLib RRuntime CLI11::CLI11)
+target_link_libraries(poet_init PRIVATE POETLib POET_RCompat RRuntime CLI11::CLI11)
 target_include_directories(poet_init PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 
 set_target_properties(poet poet_init PROPERTIES ENABLE_EXPORTS TRUE)

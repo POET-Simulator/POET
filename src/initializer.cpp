@@ -49,13 +49,22 @@ int main(int argc, char **argv) {
       output_file = default_out.string();
     }
 
+    bool asHDF5 = !asRDS && !asQS;
+
     // Append appropriate file extension
     if (asRDS) {
-      output_file += ".rds";
+      if (output_file.rfind(".rds") == std::string::npos) {
+        output_file += ".rds";
+      }
     } else if (asQS) {
-      output_file += ".qs";
+      if (output_file.rfind(".qs") == std::string::npos) {
+        output_file += ".qs";
+      }
     } else {
-      output_file += ".qs2";
+      if (output_file.rfind(".h5") == std::string::npos &&
+          output_file.rfind(".hdf5") == std::string::npos) {
+        output_file += ".h5";
+      }
     }
 
     // Set working directory to the directory of the input script if requested
@@ -100,11 +109,15 @@ int main(int argc, char **argv) {
     init.initializeFromList(setup);
 
     // 5. Save serialized configuration
-    Rcpp::List exported = init.exportList();
-    Rcpp::Function SaveRObj_R("SaveRObj");
-    SaveRObj_R(exported, output_file);
-
-    std::cout << "Saved result to " << output_file << std::endl;
+    if (asHDF5) {
+      init.exportHDF5(output_file);
+      std::cout << "Saved HDF5 result to " << output_file << std::endl;
+    } else {
+      Rcpp::List exported = init.exportList();
+      Rcpp::Function SaveRObj_R("SaveRObj");
+      SaveRObj_R(exported, output_file);
+      std::cout << "Saved result to " << output_file << std::endl;
+    }
     return EXIT_SUCCESS;
 
   } catch (const Rcpp::exception &e) {

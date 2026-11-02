@@ -71,4 +71,8 @@ struct RuntimeParameters {
   std::uint32_t interp_bucket_entries = INTERP_BUCKET_ENTRIES_DEFAULT;
 
   bool use_ai_surrogate = false;
+
+  std::uint32_t checkpoint_interval = 0;
+  std::string resume_file;
+  std::uint32_t snapshot_interval = 0;
 };

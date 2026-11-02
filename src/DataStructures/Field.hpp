@@ -121,6 +121,13 @@ public:
    * \return Reference to the column vector.
    */
   FieldColumn &operator[](const std::string &key);
+  const FieldColumn &operator[](const std::string &key) const {
+    auto it = this->find(key);
+    if (it == this->end()) {
+      throw std::out_of_range("Field does not contain prop " + key);
+    }
+    return it->second;
+  }
 
   /**
    * Returns the names of all species defined in the instance.

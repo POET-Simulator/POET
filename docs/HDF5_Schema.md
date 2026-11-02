@@ -1,0 +1,119 @@
+# POET HDF5 & XDMF Specification
+
+This document defines the formal data structures for HDF5-based input, output, checkpointing, and ParaView visualization (XDMF) in POET, replacing legacy `.rds` and `.qs2` formats.
+
+---
+
+## 1. Simulation Input File (`<init>.h5`)
+
+The input file conforms to the structure defined in `struct_init.org`, extended by `/Simulation` runtime parameters.
+
+### 1.1 `/Grid`
+* `/Grid/MemoryOrder` (`uint8_t` or `int`): Grid memory order (`0` = column-major / ZYX, `1` = row-major / XYZ).
+* `/Grid/Dimensionality` (`uint8_t`): Dimensionality of the simulation grid (`1`, `2`, or `3`).
+* `/Grid/Cells` (`uint32_t[Dimensionality]`): Number of cells per axis (e.g., `[rows, cols]`).
+* `/Grid/Size` (`double[Dimensionality]`): Physical size of grid cells in meters (e.g., `[dy, dx]`).
+* `/Grid/ConstantCells` (`uint32_t[]`): Indices of grid cells with constant concentration.
+* `/Grid/Porosity/Length` (`uint32_t`): `1` for homogeneous porosity, or `prod(Grid/Cells)` for heterogeneous porosity.
+* `/Grid/Porosity/Data` (`double[Porosity/Length]`): Porosity values per cell or scalar.
+
+### 1.2 `/PhreeqcMatrix`
+* `/PhreeqcMatrix/Names` (`string[]`): Vector of solute and mineral component names.
+* `/PhreeqcMatrix/Data` (`double[num_species, num_pqc_ids]`): Matrix of geochemical states.
+
+### 1.3 `/InitialConditions`
+* `/InitialConditions/Names` (`string[]`): Column names matching species in PhreeqcMatrix.
+* `/InitialConditions/Data` (`double[num_species, num_cells]` or 2D dataset): Initial concentration fields for each cell.
+
+### 1.4 `/Diffusion`
+* `/Diffusion/Names` (`string[]`): Transported solute names.
+* `/Diffusion/Boundaries/{N,W,S,E,T,B}` (`int[N, 3]`): Boundary condition matrices:
+  - Column 0: Boundary cell index
+  - Column 1: Boundary condition type (`0` = constant / Dirichlet, etc.)
+  - Column 2: Associated Phreeqc ID
+* `/Diffusion/InnerBoundaries`: Placeholder / dataset for inner boundaries.
+* `/Diffusion/Alpha/x` (`double[1]` or `double[num_cells]`): Diffusion coefficient in X direction.
+* `/Diffusion/Alpha/y` (`double[1]` or `double[num_cells]`): Diffusion coefficient in Y direction.
+* `/Diffusion/Alpha/z` (`double[1]` or `double[num_cells]`): Diffusion coefficient in Z direction (for 3D).
+
+### 1.5 `/Chemistry`
+* `/Chemistry/Database` (`string`): PHREEQC database content or file path.
+* `/Chemistry/Input` (`string`): PHREEQC script definitions.
+* `/Chemistry/PhreeqcIDs` (`int[]`): List of unique Phreeqc solution IDs present in grid.
+* `/Chemistry/Options/H0O0` (`bool`): Output H(0) and O(0).
+* `/Chemistry/Options/WithRedox` (`bool`): Enable redox calculations.
+
+### 1.6 `/Simulation` (Runtime Parameters)
+* `/Simulation/Timesteps` (`double[]`): Array of time step sizes $\Delta t$ in seconds.
+* `/Simulation/WorkPackageSize` (`uint32_t`, optional): Chemical work package size for MPI workers.
+* `/Simulation/OutputInterval` (`uint32_t`, optional): Iteration frequency for saving snapshots (default: end of simulation).
+
+---
+
+## 2. Simulation Output File (`<output>.h5` & `<output>.xdmf`)
+
+Consistent with [PoetConverter](https://github.com/POET-Simulator/PoetConverter), POET outputs standard 2D/3D datasets per iteration, referenced by XDMF.
+
+### 2.1 HDF5 Structure (`<output>.h5`)
+For each saved iteration $k$ (at minimum the final iteration, plus configured snapshot iterations):
+* Group: `/iteration_<k>`
+  - Attribute: `Time` (`double`): Cumulative simulation time in seconds.
+  - Attribute: `Iteration` (`uint32_t`): Iteration number.
+  - Dataset: `/<species_name>` (`double[rows, cols]`):
+    - Chunked and compressed (`Deflate`, level 3, `Shuffle`).
+    - Contains concentrations for species (transport and chemistry).
+
+### 2.2 XDMF Metadata (`<output>.xdmf`)
+XML file adhering to XDMF 3.0 specification:
+```xml
+<?xml version="1.0" ?>
+<Xdmf Version="3.0">
+  <Domain>
+    <Grid Name="Chemical_Evolution" GridType="Collection" CollectionType="Temporal">
+      <Grid Name="iteration_k" GridType="Uniform">
+        <Time Value="100.0" />
+        <Topology TopologyType="2DCoRectMesh" Dimensions="200 200" />
+        <Geometry GeometryType="ORIGIN_DXDY">
+          <DataItem Dimensions="2" NumberType="Float" Format="XML">0.0 0.0</DataItem>
+          <DataItem Dimensions="2" NumberType="Float" Format="XML">1.0 1.0</DataItem>
+        </Geometry>
+        <Attribute Name="Ba" AttributeType="Scalar" Center="Node">
+          <DataItem Format="HDF" DataType="Float" Precision="8" Dimensions="200 200">
+            output.h5:/iteration_k/Ba
+          </DataItem>
+        </Attribute>
+        <!-- Additional species attributes -->
+      </Grid>
+    </Grid>
+  </Domain>
+</Xdmf>
+```
+ParaView can directly open `<output>.xdmf` to explore species over time.
+
+---
+
+## 3. Checkpoint File (`checkpoint_<iter>.h5`)
+
+Checkpoints enable resumption of simulations from any step.
+* `/Meta/Iteration` (`uint32_t`): Current coupling iteration.
+* `/Meta/SimTime` (`double`): Accumulated simulation time.
+* `/Meta/TimestepIndex` (`uint32_t`): Current index in timestep vector.
+* `/Transport/Names` (`string[]`): Transport species column names.
+* `/Transport/Field` (`double[rows, cols, num_props]` or 2D array).
+* `/Chemistry/Names` (`string[]`): Chemistry species column names.
+* `/Chemistry/Field` (`double[rows, cols, num_props]` or 2D array).
+
+---
+
+## 4. Profiling Timings File (`timings.h5`)
+
+* `/SimTime` (`double`): Total simulation wallclock time.
+* `/Chemistry/Total` (`double`)
+* `/Chemistry/Loop` (`double`)
+* `/Chemistry/Sequential` (`double`)
+* `/Chemistry/IdleMaster` (`double`)
+* `/Chemistry/IdleWorkers` (`double[]`)
+* `/Chemistry/PhreeqcTime` (`double[]`)
+* `/Diffusion/Total` (`double`)
+* `/DHT/...` (optional metrics if DHT enabled)
+* `/Interpolation/...` (optional metrics if PHT enabled)

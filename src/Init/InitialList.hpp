@@ -50,6 +50,19 @@ public:
   void importList(const Rcpp::List &setup, bool minimal = false);
 
   /**
+   * @brief Deserializes a simulation setup from an HDF5 file.
+   */
+  void importHDF5(const std::string &filePath, bool minimal = false);
+
+  bool hasTimestepsFromHDF5() const { return !hdf5_timesteps_.empty(); }
+  const std::vector<double> &getTimestepsFromHDF5() const { return hdf5_timesteps_; }
+
+  /**
+   * @brief Serializes the simulation state into an HDF5 file.
+   */
+  void exportHDF5(const std::string &filePath);
+
+  /**
    * @brief Serializes the simulation state into an Rcpp::List for storage.
    */
   Rcpp::List exportList();
@@ -119,6 +132,9 @@ private:
   NamedVector<std::uint32_t> dht_species_;
   NamedVector<std::uint32_t> interp_species_;
   std::string ai_surrogate_input_script_;
+
+  std::unique_ptr<PhreeqcMatrix> pqc_mat_;
+  std::vector<double> hdf5_timesteps_;
 };
 
 } // namespace poet

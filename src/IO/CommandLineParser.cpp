@@ -66,6 +66,17 @@ CommandLineParser::parse(int argc, char **argv, RuntimeParameters &params,
   app.add_flag("--qs", params.as_qs,
                "Save output as .qs file instead of default .qs2");
 
+  app.add_option("--checkpoint-interval", params.checkpoint_interval,
+                 "Save checkpoint every N iterations (0 = disabled)")
+      ->default_val(0);
+
+  app.add_option("--resume", params.resume_file,
+                 "Resume simulation from checkpoint HDF5 file");
+
+  app.add_option("--snapshot-interval", params.snapshot_interval,
+                 "Save output snapshot every N iterations (0 = only final)")
+      ->default_val(0);
+
   app.add_option("runtime_file", params.runtime_file,
                  "Runtime R script defining the simulation")
       ->required()
@@ -73,7 +84,7 @@ CommandLineParser::parse(int argc, char **argv, RuntimeParameters &params,
 
   app.add_option(
          "init_file", params.init_file,
-         "Initial R script defining the simulation, produced by poet_init")
+         "Initial simulation file (.h5, .qs2, .rds) produced by poet_init")
       ->required()
       ->check(CLI::ExistingFile);
 
@@ -96,7 +107,10 @@ CommandLineParser::parse(int argc, char **argv, RuntimeParameters &params,
   }
 
   // Set output extension
-  params.out_ext = "qs2";
+  bool is_hdf5_init = (params.init_file.rfind(".h5") != std::string::npos ||
+                       params.init_file.rfind(".hdf5") != std::string::npos);
+
+  params.out_ext = "h5";
   if (params.as_rds) {
     params.out_ext = "rds";
   } else if (params.as_qs) {
@@ -129,16 +143,20 @@ CommandLineParser::parse(int argc, char **argv, RuntimeParameters &params,
     poet::RInsidePOET &R = poet::RInsidePOET::getInstance();
     R.parseEval(kin_r_library);
 
-    poet::DEFunc ReadRObj_R("ReadRObj");
     poet::DEFunc source_R("source");
 
-    params.init_params = ReadRObj_R(params.init_file);
+    if (!is_hdf5_init) {
+      poet::DEFunc ReadRObj_R("ReadRObj");
+      params.init_params = ReadRObj_R(params.init_file);
+    }
 
     Rcpp::List rt_setup = source_R(params.runtime_file, Rcpp::Named("local", true));
     rt_setup = rt_setup["value"];
     rt_setup["out_ext"] = params.out_ext;
 
-    params.timesteps = Rcpp::as<std::vector<double>>(rt_setup["timesteps"]);
+    if (rt_setup.containsElementNamed("timesteps")) {
+      params.timesteps = Rcpp::as<std::vector<double>>(rt_setup["timesteps"]);
+    }
   } catch (const std::exception &e) {
     if (rank == 0) {
       ERRMSG("Error while parsing R scripts: " + std::string(e.what()));
