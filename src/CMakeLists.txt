@@ -22,7 +22,7 @@ FetchContent_Declare(
 FetchContent_MakeAvailable(highfive)
 
 find_package(tinyxml2 QUIET)
-if (NOT TARGET tinyxml2::tinyxml2)
+if(NOT TARGET tinyxml2::tinyxml2)
 	FetchContent_Declare(
 		tinyxml2
 		QUIET
@@ -33,9 +33,6 @@ if (NOT TARGET tinyxml2::tinyxml2)
 	)
 	FetchContent_MakeAvailable(tinyxml2)
 endif()
-
-add_library(POET_RCompat OBJECT Base/RCompat.cpp)
-target_link_libraries(POET_RCompat PRIVATE RRuntime)
 
 add_library(POETLib
 	Init/InitialList.cpp
@@ -83,7 +80,6 @@ target_include_directories(POETLib
 		"${CMAKE_CURRENT_BINARY_DIR}"
 )
 target_link_libraries(POETLib
-	PUBLIC POET_RCompat
 	PUBLIC RRuntime
 	PUBLIC litephreeqc
 	PUBLIC tug
@@ -117,13 +113,13 @@ file(READ "${PROJECT_SOURCE_DIR}/R_lib/ai_surrogate_model.R" R_AI_SURROGATE_LIB)
 configure_file(poet.hpp.in poet.hpp @ONLY)
 
 add_executable(poet poet.cpp)
-target_link_libraries(poet PRIVATE POETLib POET_RCompat MPI::MPI_C RRuntime CLI11::CLI11)
+target_link_libraries(poet PRIVATE POETLib MPI::MPI_C RRuntime CLI11::CLI11)
 target_include_directories(poet PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 
 add_executable(poet_init initializer.cpp)
-target_link_libraries(poet_init PRIVATE POETLib POET_RCompat RRuntime CLI11::CLI11)
+target_link_libraries(poet_init PRIVATE POETLib RRuntime CLI11::CLI11)
 target_include_directories(poet_init PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 
 set_target_properties(poet poet_init PROPERTIES ENABLE_EXPORTS TRUE)
 
-install(TARGETS poet poet_init POET_RCompat DESTINATION bin)
+install(TARGETS poet poet_init DESTINATION bin)
