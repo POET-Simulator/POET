@@ -62,9 +62,9 @@ CommandLineParser::parse(int argc, char **argv, RuntimeParameters &params,
                "Enable AI surrogate for chemistry module");
 
   app.add_flag("--rds", params.as_rds,
-               "Save output as .rds file instead of default .qs2");
+               "Save output as .rds file instead of default HDF5");
   app.add_flag("--qs", params.as_qs,
-               "Save output as .qs file instead of default .qs2");
+               "Save output as .qs file instead of default HDF5");
 
   app.add_option("--checkpoint-interval", params.checkpoint_interval,
                  "Save checkpoint every N iterations (0 = disabled)")
