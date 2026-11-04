@@ -116,7 +116,7 @@ GetWorkPackageSizesVector <- function(n_packages, package_size, len) {
 
 
 ## Handler to read R objs from binary files using either builtin
-## readRDS(), qs::qread() or qs2::qs_read() based on file extension
+## readRDS() or qs2::qs_read() based on file extension
 ReadRObj <- function(path) {
     ## code borrowed from tools::file_ext()
     pos <- regexpr("\\.([[:alnum:]]+)$", path)
@@ -124,13 +124,13 @@ ReadRObj <- function(path) {
 
     switch(extension,
         rds = readRDS(path),
-        qs  = qs::qread(path),
+        qs  = qs2::qs_read(path),
         qs2 = qs2::qs_read(path)
     )
 }
 
 ## Handler to store R objs to binary files using either builtin
-## saveRDS() or qs::qsave() based on file extension
+## saveRDS() or qs2::qs_save() based on file extension
 SaveRObj <- function(x, path) {
     ## msgm("Storing to", path)
     ## code borrowed from tools::file_ext()
@@ -139,7 +139,7 @@ SaveRObj <- function(x, path) {
 
     switch(extension,
         rds = saveRDS(object = x, file = path),
-        qs  = qs::qsave(x = x, file = path),
+        qs  = qs2::qs_save(object = x, file = path),
         qs2 = qs2::qs_save(object = x, file = path)
     )
 }

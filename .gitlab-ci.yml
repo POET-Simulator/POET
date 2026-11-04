@@ -16,24 +16,32 @@
 # This specific template is located at:
 # https://gitlab.com/gitlab-org/gitlab/-/blob/master/lib/gitlab/ci/templates/Getting-Started.gitlab-ci.yml
 
-image: debian:latest
+default:
+  image: debian:latest
+  before_script:
+    - apt-get update -qq
+    - apt-get install -y -qq --no-install-recommends
+        build-essential cmake git
+        libopenmpi-dev openmpi-bin
+        libeigen3-dev libhdf5-dev
+        libgtest-dev doctest-dev
+        r-base r-cran-rinside r-cran-rcpp
+        doxygen graphviz
+        julia ca-certificates
 
-stages:          # List of stages for jobs, and their order of execution
-  - release
+stages:
   - test
+  - release
 
 variables:
   GIT_SUBMODULE_STRATEGY: recursive
   SOURCE_ARCHIVE_NAME: 'poet_${CI_COMMIT_TAG}_sources.tar.gz'
   CHANGELOG_FILE: 'commit_changelog.md'
 
-test:       # This job runs in the build stage, which runs first.
+unit test:
   stage: test
   variables:
     GTEST_OUTPUT: "xml:${CI_PROJECT_DIR}/build/report.xml"
-  before_script:
-    - apt-get update -qq
-    - apt-get install -y -qq --no-install-recommends build-essential cmake git libopenmpi-dev libeigen3-dev libgtest-dev doctest-dev r-cran-rinside
   script:
     - mkdir -p build && cd build
     - cmake -DPOET_ENABLE_TESTING=ON -DPOET_PREPROCESS_BENCHS=OFF -DCMAKE_BUILD_TYPE=Release ..
@@ -43,13 +51,40 @@ test:       # This job runs in the build stage, which runs first.
     reports:
       junit: build/report.xml
 
+compare-h5-qs:
+  stage: test
+  variables:
+    OMPI_ALLOW_RUN_AS_ROOT: "1"
+    OMPI_ALLOW_RUN_AS_ROOT_CONFIRM: "1"
+    JULIA_DEPOT_PATH: "${CI_PROJECT_DIR}/.julia"
+    R_LIBS_USER: "${CI_PROJECT_DIR}/.R/library"
+  cache:
+    key: "verify-deps"
+    paths:
+      - .julia/
+      - .R/
+  script:
+    - mkdir -p "${R_LIBS_USER}"
+    - R -e 'if (!requireNamespace("qs2", quietly=TRUE)) install.packages("qs2", lib=Sys.getenv("R_LIBS_USER"), repos="https://cloud.r-project.org/")'
+    - julia -e 'using Pkg; ("HDF5" in keys(Pkg.project().dependencies)) || Pkg.add(["HDF5", "RCall"])'
+    - mkdir -p build && cd build
+    - cmake -DCMAKE_BUILD_TYPE=Release -DPOET_PREPROCESS_BENCHS=ON ..
+    - make -j$(nproc) poet poet_init benchmarks
+    - cd ..
+    - mpirun -np 2 ./build/src/poet bench/barite/barite_het_rt.R build/bench/barite/barite_het.h5 sim_h5
+    - mpirun -np 2 ./build/src/poet --qs bench/barite/barite_het_rt.R build/bench/barite/barite_het.h5 sim_qs
+    - julia util/compare_h5_r.jl sim_h5 sim_qs --junit report_h5_vs_qs.xml
+  artifacts:
+    when: always
+    reports:
+      junit: report_h5_vs_qs.xml
+    paths:
+      - report_h5_vs_qs.xml
+
 pages:
   stage: release
-  before_script:
-    - apt-get update -qq
-    - apt-get install -y -qq --no-install-recommends build-essential cmake git libopenmpi-dev libeigen3-dev libgtest-dev doctest-dev r-cran-rinside doxygen graphviz
-    - mkdir -p build_pages public
   script:
+    - mkdir -p build_pages public
     - pushd build_pages
     - cmake .. && make doxygen
     - popd && mv build_pages/docs/html/* public/

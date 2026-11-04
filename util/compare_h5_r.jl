@@ -75,18 +75,13 @@ function read_r_file(filepath::String)
     R"""
     read_poet_r_file <- function(path) {
         ext <- tolower(tools::file_ext(path))
-        if (ext == "qs2") {
+        if (ext == "qs2" || ext == "qs") {
             if (!requireNamespace("qs2", quietly = TRUE)) {
-                stop("Package 'qs2' is required to read .qs2 files but is not installed/found.")
+                stop("Package 'qs2' is required to read .qs/.qs2 files but is not installed/found.")
             }
             return(qs2::qs_read(path))
         } else if (ext == "rds") {
             return(readRDS(path))
-        } else if (ext == "qs") {
-            if (!requireNamespace("qs", quietly = TRUE)) {
-                stop("Package 'qs' is required to read .qs files but is not installed/found.")
-            }
-            return(qs::qread(path))
         } else {
             stop(paste("Unsupported R file extension:", ext))
         }
@@ -419,6 +414,36 @@ function compare_poet_outputs(h5_path::String, r_path::String;
 end
 
 """
+    write_junit_report(filepath::String, results::Vector{IterationDiff})
+
+Write comparison results in JUnit XML format compatible with GitLab CI test reports.
+"""
+function write_junit_report(filepath::String, results::Vector{IterationDiff})
+    total_tests = sum(length(r.species_diffs) for r in results)
+    total_failures = sum(count(!s.all_bit_identical for s in r.species_diffs) for r in results)
+
+    open(filepath, "w") do io
+        println(io, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>")
+        println(io, "<testsuites name=\"POET Output Parity Verification\" tests=\"$total_tests\" failures=\"$total_failures\" errors=\"0\">")
+        for r in results
+            suite_failures = count(!s.all_bit_identical for s in r.species_diffs)
+            println(io, "  <testsuite name=\"Iteration_$(r.iteration)\" tests=\"$(length(r.species_diffs))\" failures=\"$suite_failures\" errors=\"0\">")
+            for s in r.species_diffs
+                if s.all_bit_identical
+                    println(io, "    <testcase classname=\"Iteration_$(r.iteration)\" name=\"$(s.name)\" time=\"0.0\"/>")
+                else
+                    println(io, "    <testcase classname=\"Iteration_$(r.iteration)\" name=\"$(s.name)\" time=\"0.0\">")
+                    println(io, "      <failure message=\"Species $(s.name) bit mismatch: $(s.bit_matches)/$(s.n_elements) bit-identical, max ULP $(s.max_ulp), max abs diff $(s.max_abs_diff)\"/>")
+                    println(io, "    </testcase>")
+                end
+            end
+            println(io, "  </testsuite>")
+        end
+        println(io, "</testsuites>")
+    end
+end
+
+"""
     print_help()
 
 Print command-line usage instructions.
@@ -437,12 +462,14 @@ Options:
   -s, --state <C|T>     State dataframe in R file to compare against (default: C)
   -v, --verbose         Print per-cell mismatch details when differences exist
   -q, --quiet           Quiet mode (suppress tables, return exit code 0 or 1)
+  --junit <file.xml>    Write JUnit XML test report for GitLab CI
   -h, --help            Show this help message
 
 Examples:
   julia util/compare_h5_r.jl build/install/bin/hd5 build/install/bin/base
   julia util/compare_h5_r.jl build/install/bin/hd5/output.h5 build/install/bin/base/iter_100.qs2
   julia util/compare_h5_r.jl output.h5 base/ --iteration 100 --state C
+  julia util/compare_h5_r.jl sim_h5 sim_qs --junit report.xml
 """)
 end
 
@@ -462,6 +489,7 @@ function main(args=ARGS)
     target_state = :C
     verbose = false
     quiet = false
+    junit_path = nothing
     positional = String[]
 
     idx = 1
@@ -483,6 +511,12 @@ function main(args=ARGS)
             verbose = true
         elseif arg in ("-q", "--quiet")
             quiet = true
+        elseif arg == "--junit"
+            idx += 1
+            if idx > length(args)
+                error("Missing value for $arg")
+            end
+            junit_path = args[idx]
         elseif startswith(arg, "-")
             error("Unknown option: $arg")
         else
@@ -501,11 +535,19 @@ function main(args=ARGS)
     r_path = positional[2]
 
     try
-        identical, _ = compare_poet_outputs(h5_path, r_path;
-                                            target_iteration=target_iter,
-                                            state=target_state,
-                                            verbose=verbose,
-                                            quiet=quiet)
+        identical, results = compare_poet_outputs(h5_path, r_path;
+                                                  target_iteration=target_iter,
+                                                  state=target_state,
+                                                  verbose=verbose,
+                                                  quiet=quiet)
+
+        if junit_path !== nothing
+            write_junit_report(junit_path, results)
+            if !quiet
+                println("JUnit report written to: $junit_path")
+            end
+        end
+
         return identical ? 0 : 1
     catch e
         println(stderr, "Error: ", e)

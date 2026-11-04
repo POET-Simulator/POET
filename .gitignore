@@ -144,3 +144,4 @@ build/
 
 .vscode
 .codechecker
+.gitlab-ci-local/
