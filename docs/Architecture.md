@@ -14,8 +14,8 @@ The codebase produces two primary executables:
    orchestrating parallel coupled physics, caching tiers, and geochemical
    computations.
 2. **`poet_init`**: The standalone pre-processing CLI tool that compiles
-   user-defined R simulation setups into binary configuration archives (`.qs2`,
-   `.rds`, `.qs`).
+   user-defined R simulation setups into self-contained HDF5 configuration
+   archives (`.h5` default) or legacy R serialization archives (`.rds`, `.qs`).
 
 The codebase is structured around modern C++20/C++17 principles emphasizing
 **separation of concerns**, **loose coupling**, and **extensibility**:
@@ -66,7 +66,7 @@ flowchart TD
         GridInit["GridInitializer<br/>(Native Grid Expansion & Deduplication)"]
         DiffInit["DiffusionInitializer<br/>(Boundary & Alpha Processing)"]
         ChemInit["ChemistryInitializer<br/>(Species, Hooks & AI Verification)"]
-        BinOutput["Binary Output Archive<br/>(.qs2 default, .rds, .qs)"]
+        BinOutput["Simulation Archive<br/>(.h5 default, .rds, .qs)"]
 
         InitCLI --> InitList
         InitList --> GridInit
@@ -144,7 +144,7 @@ compiles R problem scripts into binary simulation archives:
 1. **Instant CLI Evaluation**: CLI11 processes command line arguments (`-s` /
    `--setwd`, `-o` / `-n` / `--output`, `-r` / `--rds`, `-q` / `--qs`) before
    booting the R runtime, allowing immediate help displays without
-   initialization overhead.
+   initialization overhead. Modern HDF5 (`.h5`) is the default output format.
 2. **Directory Alignment**: Automatically aligns the active working directory
    with the input script path when requested (`-s`), resolving relative file
    paths predictably.
@@ -153,8 +153,9 @@ compiles R problem scripts into binary simulation archives:
 4. **Subsystem Parsing**: Invokes `InitialList::initializeFromList()` to
    delegate configuration to `GridInitializer`, `DiffusionInitializer`, and
    `ChemistryInitializer`.
-5. **Serialization**: Serializes the structured list into `.qs2` (default
-   high-performance format), `.rds`, or `.qs`.
+5. **Serialization**: Serializes the structured domain data into self-contained
+   HDF5 configuration archives via `InitialList::exportHDF5()` (default `.h5`),
+   or exports legacy R archives via `InitialList::exportList()` (`.rds`, `.qs`).
 
 ### 3.2 Simulation Engine Lifecycle in `poet.cpp`
 The application entry point in [`src/poet.cpp`](../src/poet.cpp) is strictly
@@ -349,8 +350,15 @@ single-responsibility components:
   - Extracts and validates custom hooks, and verifies user AI surrogate scripts
     before runtime boot.
 - **`InitialList`**:
-  - Coordinates the three initializers and manages binary serialization
-    (`exportList()`, `importList()`).
+  - Coordinates the three initializers (`GridInitializer`, `DiffusionInitializer`,
+    `ChemistryInitializer`).
+  - Implements native HDF5 serialization (`exportHDF5()`), generating structured
+    HDF5 groups (`/Grid`, `/Diffusion`, `/Chemistry`) while preserving complete
+    spatial coordinates, raw boundary definitions (`raw_boundaries_`,
+    `raw_inner_boundaries_`), and all boundary solution mappings in
+    `/Chemistry/PhreeqcIDs` and `/PhreeqcMatrix`.
+  - Supports backward-compatible R list round-tripping (`exportList()`,
+    `importList()`).
 
 ### 4.7 Configuration & I/O Abstraction
 - **Headers**: [`src/IO/SimulationConfig.hpp`](../src/IO/SimulationConfig.hpp), [`src/IO/CommandLineParser.hpp`](../src/IO/CommandLineParser.hpp), [`src/IO/IConfigLoader.hpp`](../src/IO/IConfigLoader.hpp), [`src/IO/IOutputSink.hpp`](../src/IO/IOutputSink.hpp), [`src/IO/HDF5Reader.hpp`](../src/IO/HDF5Reader.hpp), [`src/IO/HDF5Writer.hpp`](../src/IO/HDF5Writer.hpp), [`src/IO/XDMFWriter.hpp`](../src/IO/XDMFWriter.hpp), [`src/IO/HDF5Functions.hpp`](../src/IO/HDF5Functions.hpp)
@@ -360,7 +368,7 @@ Provides pure C++ interfaces and native implementations for configuration, check
   (`validate()`).
 - `CommandLineParser`: Modern CLI11-based command line parsing for `poet`
   runtime parameters, supporting HDF5 setups, `--checkpoint-interval`, `--resume`,
-  and `--snapshot-interval`.
+  `--snapshot-interval`, and format flags.
 - `HDF5Reader`: Reads simulation problem definitions directly from `.h5` files into
   pure C++ configurations without R runtime dependencies.
 - `HDF5Writer` & `XDMFWriter`: Writes compressed, chunked spatial iteration grids
@@ -370,6 +378,17 @@ Provides pure C++ interfaces and native implementations for configuration, check
 - `IConfigLoader`: Abstract source loader (supporting `.h5`, `.qs2`, `.rds`, `.qs`).
 - `IOutputSink`: Abstract destination sink (supporting HDF5/XDMF, R objects, CSV, and
   `NullOutputSink` for headless benchmarking).
+
+#### HDF5 Storage Schema
+- **Input Archives (`<setup>.h5`)**:
+  - `/Grid`: Discretization (`n_cols`, `n_rows`), physical dimensions (`s_x`, `s_y`), coordinate vectors (`Coordinates/X`, `Coordinates/Y`).
+  - `/Diffusion`: Transported species names (`Species`), diffusion constants (`Alpha`), outer boundaries (`Boundaries/<bound>/<species>`), inner boundaries (`InnerBoundaries/<pt>/<species>`).
+  - `/Chemistry`: Initial concentrations matrix (`PhreeqcMatrix`), solution IDs (`PhreeqcIDs`, including boundary IDs), database string (`Database`), species lists (`DHT_Species`, `PHT_Species`, `Add_DHT_Species`).
+- **Simulation Output (`output.h5` + `output.xdmf`)**:
+  - `output.h5`: Chunked datasets organized by iteration and species (e.g., `Iteration_<N>/Chemistry/<species>`), structured for efficient random access and visualization.
+  - `output.xdmf`: XML temporal collection describing grid geometry and referencing `output.h5` datasets for direct visualization in ParaView / VisIt.
+- **State Checkpoints (`checkpoint_<iter>.hdf5`)**:
+  - Self-contained binary snapshots storing full transport and geochemical fields alongside iteration context (`iteration`, `sim_time`, `dt`), allowing exact restart via `poet --resume checkpoint_<iter>.hdf5`.
 
 ---
 
@@ -481,9 +500,25 @@ Filter tests by name using the standard Google Test filter flag:
 ```
 
 ### Running Benchmark Generation
-To compile all benchmark problem scripts into `.qs2` binary files via `poet_init`:
+To compile all benchmark problem scripts into `.h5` configuration files via `poet_init`:
 ```bash
 ninja -C build benchmarks
+```
+
+### Bit-Exact Output Verification (`util/compare_h5_r.jl`)
+To ensure numerical fidelity between modern HDF5 outputs and legacy R-serialized outputs (or across regression runs), POET provides an automated Julia comparison tool in [`util/compare_h5_r.jl`](../util/compare_h5_r.jl).
+
+The tool parses HDF5 simulation datasets (via `HDF5.jl`) and legacy R outputs (`.qs2`, `.rds`, `.qs` via `RCall.jl`), verifying bit-exact identity and floating-point Unit in the Last Place (ULP) distances across all chemical species:
+
+```bash
+# Compare output directories (modern HDF5 output vs legacy R output)
+julia util/compare_h5_r.jl build/install/bin/hd5 build/install/bin/base
+
+# Compare a specific iteration with detailed per-species summary
+julia util/compare_h5_r.jl build/install/bin/hd5 build/install/bin/base --iteration 100 --verbose
+
+# Specify custom absolute/relative tolerance (defaults to bit-exact eps = 0.0)
+julia util/compare_h5_r.jl output.h5 output.rds --tol 1e-12
 ```
 
 ### Writing a New Test Case
