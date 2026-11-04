@@ -85,6 +85,22 @@ TEST_F(HDF5IOTest, HDF5AndXDMFWriter) {
   EXPECT_TRUE(std::filesystem::exists(xdmf_path));
   EXPECT_GT(std::filesystem::file_size(h5_path), 0u);
   EXPECT_GT(std::filesystem::file_size(xdmf_path), 0u);
+
+  HighFive::File file(h5_path, HighFive::File::ReadOnly);
+  EXPECT_TRUE(file.exist("Species"));
+  EXPECT_TRUE(file.exist("Meta"));
+  EXPECT_TRUE(file.getGroup("Species").exist("SpeciesA"));
+  EXPECT_TRUE(file.getGroup("Species").exist("SpeciesB"));
+
+  auto dsA = file.getGroup("Species").getDataSet("SpeciesA");
+  EXPECT_EQ(dsA.getDimensions(), (std::vector<size_t>{1, 2, 2}));
+
+  // Verify XDMF XML contents
+  std::ifstream xdmf_in(xdmf_path);
+  std::string xdmf_str((std::istreambuf_iterator<char>(xdmf_in)),
+                       std::istreambuf_iterator<char>());
+  EXPECT_NE(xdmf_str.find("ItemType=\"HyperSlab\""), std::string::npos);
+  EXPECT_NE(xdmf_str.find("output.h5:/Species/SpeciesA"), std::string::npos);
 }
 
 TEST_F(HDF5IOTest, MultiIterationAndInitialState) {
@@ -125,42 +141,36 @@ TEST_F(HDF5IOTest, MultiIterationAndInitialState) {
   EXPECT_TRUE(std::filesystem::exists(xdmf_path));
 
   HighFive::File file(h5_path, HighFive::File::ReadOnly);
-  EXPECT_TRUE(file.exist("iteration_0"));
-  EXPECT_TRUE(file.exist("iteration_1"));
-  EXPECT_TRUE(file.exist("iteration_2"));
+  EXPECT_TRUE(file.exist("Species"));
+  EXPECT_TRUE(file.exist("Meta"));
+  EXPECT_TRUE(file.exist("Timings"));
 
-  auto g0 = file.getGroup("iteration_0");
-  double t0 = 0.0;
-  double sim_t0 = 0.0;
-  uint32_t it0 = 999;
-  g0.getAttribute("Time").read(t0);
-  g0.getAttribute("sim_time").read(sim_t0);
-  g0.getAttribute("Iteration").read(it0);
-  EXPECT_DOUBLE_EQ(t0, 0.0);
-  EXPECT_DOUBLE_EQ(sim_t0, 0.0);
-  EXPECT_EQ(it0, 0u);
+  auto speciesGroup = file.getGroup("Species");
+  EXPECT_TRUE(speciesGroup.exist("Ba"));
+  EXPECT_TRUE(speciesGroup.exist("Cl"));
 
-  auto g1 = file.getGroup("iteration_1");
-  double t1 = 0.0;
-  double sim_t1 = 0.0;
-  uint32_t it1 = 999;
-  g1.getAttribute("Time").read(t1);
-  g1.getAttribute("sim_time").read(sim_t1);
-  g1.getAttribute("Iteration").read(it1);
-  EXPECT_DOUBLE_EQ(t1, 50.0);
-  EXPECT_DOUBLE_EQ(sim_t1, 50.0);
-  EXPECT_EQ(it1, 1u);
+  auto baDS = speciesGroup.getDataSet("Ba");
+  EXPECT_EQ(baDS.getDimensions(), (std::vector<size_t>{3, 2, 2}));
 
-  auto g2 = file.getGroup("iteration_2");
-  double t2 = 0.0;
-  double sim_t2 = 0.0;
-  uint32_t it2 = 999;
-  g2.getAttribute("Time").read(t2);
-  g2.getAttribute("sim_time").read(sim_t2);
-  g2.getAttribute("Iteration").read(it2);
-  EXPECT_DOUBLE_EQ(t2, 100.0);
-  EXPECT_DOUBLE_EQ(sim_t2, 100.0);
-  EXPECT_EQ(it2, 2u);
+  // Read slice for iteration 1 (offset 1, count 1 2 2)
+  std::vector<double> ba_iter1(4);
+  baDS.select({1, 0, 0}, {1, 2, 2}).read_raw(ba_iter1.data());
+  EXPECT_DOUBLE_EQ(ba_iter1[0], 1.1);
+  EXPECT_DOUBLE_EQ(ba_iter1[1], 2.1);
+  EXPECT_DOUBLE_EQ(ba_iter1[2], 3.1);
+  EXPECT_DOUBLE_EQ(ba_iter1[3], 4.1);
+
+  auto metaGroup = file.getGroup("Meta");
+  EXPECT_TRUE(metaGroup.exist("Iterations"));
+  EXPECT_TRUE(metaGroup.exist("Timesteps"));
+
+  std::vector<uint32_t> meta_iters;
+  std::vector<double> meta_times;
+  metaGroup.getDataSet("Iterations").read(meta_iters);
+  metaGroup.getDataSet("Timesteps").read(meta_times);
+
+  EXPECT_EQ(meta_iters, (std::vector<uint32_t>{0, 1, 2}));
+  EXPECT_EQ(meta_times, (std::vector<double>{0.0, 50.0, 100.0}));
 
   auto timings = file.getGroup("Timings");
   EXPECT_TRUE(timings.exist("Iterations"));
@@ -181,9 +191,48 @@ TEST_F(HDF5IOTest, MultiIterationAndInitialState) {
   EXPECT_NE(xdmf_str.find("iteration_0"), std::string::npos);
   EXPECT_NE(xdmf_str.find("iteration_1"), std::string::npos);
   EXPECT_NE(xdmf_str.find("iteration_2"), std::string::npos);
-  EXPECT_NE(xdmf_str.find("Time Value=\"0.000000\""), std::string::npos);
-  EXPECT_NE(xdmf_str.find("Time Value=\"50.000000\""), std::string::npos);
-  EXPECT_NE(xdmf_str.find("Time Value=\"100.000000\""), std::string::npos);
+  EXPECT_NE(xdmf_str.find("ItemType=\"HyperSlab\""), std::string::npos);
+  EXPECT_NE(xdmf_str.find("multi_output.h5:/Species/Ba"), std::string::npos);
+}
+
+TEST_F(HDF5IOTest, OneDimensionalGridOutput) {
+  std::string h5_path = (test_dir_ / "output_1d.h5").string();
+  std::string xdmf_path = (test_dir_ / "output_1d.xdmf").string();
+
+  uint32_t cells = 4;
+  HDF5Writer h5_writer(h5_path, cells);
+  XDMFWriter xdmf_writer(xdmf_path, "output_1d.h5", {0.0}, {0.5});
+
+  std::vector<std::string> props = {"Tracer"};
+  std::vector<std::vector<double>> d0 = {{10.0, 20.0, 30.0, 40.0}};
+  std::vector<std::vector<double>> d1 = {{15.0, 25.0, 35.0, 45.0}};
+
+  Field f0(4, d0, props);
+  Field f1(4, d1, props);
+
+  h5_writer.addIteration(0, 0.0, f0);
+  xdmf_writer.addIteration(0, 0.0, props, cells);
+
+  h5_writer.addIteration(1, 1.0, f1);
+  xdmf_writer.addIteration(1, 1.0, props, cells);
+
+  xdmf_writer.save();
+
+  HighFive::File file(h5_path, HighFive::File::ReadOnly);
+  EXPECT_TRUE(file.exist("Species"));
+  auto ds = file.getGroup("Species").getDataSet("Tracer");
+  EXPECT_EQ(ds.getDimensions(), (std::vector<size_t>{2, 4}));
+
+  std::vector<double> slice1(4);
+  ds.select({1, 0}, {1, 4}).read_raw(slice1.data());
+  EXPECT_DOUBLE_EQ(slice1[0], 15.0);
+  EXPECT_DOUBLE_EQ(slice1[3], 45.0);
+
+  std::ifstream xdmf_in(xdmf_path);
+  std::string xdmf_str((std::istreambuf_iterator<char>(xdmf_in)),
+                       std::istreambuf_iterator<char>());
+  EXPECT_NE(xdmf_str.find("1DCoRectMesh"), std::string::npos);
+  EXPECT_NE(xdmf_str.find("output_1d.h5:/Species/Tracer"), std::string::npos);
 }
 
 TEST_F(HDF5IOTest, ReadGeneratedBenchmarkHDF5) {

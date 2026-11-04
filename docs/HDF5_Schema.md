@@ -52,22 +52,28 @@ The input file conforms to the structure defined in `struct_init.org`, extended 
 
 ## 2. Simulation Output File (`<output>.h5` & `<output>.xdmf`)
 
-Consistent with [PoetConverter](https://github.com/POET-Simulator/PoetConverter), POET outputs standard 2D/3D datasets per iteration, referenced by XDMF.
+POET outputs compressed, chunked datasets organized by chemical species with an extensible temporal dimension, referenced by ParaView-compatible XDMF 3.0 metadata using HyperSlabs.
 
 ### 2.1 HDF5 Structure (`<output>.h5`)
 Iterations written are controlled by `store_result` in the runtime script (or `--snapshot-interval`):
-- `store_result = TRUE`: initial state (`/iteration_0`) and all iterations ($1 \dots N$).
+- `store_result = TRUE`: initial state and all iterations ($1 \dots N$).
 - `store_result = c(...)`: selected iterations (including `0` if present).
 - `store_result = FALSE` (default): final iteration ($N$) only.
 
-For each saved iteration $k$:
-* Group: `/iteration_<k>`
-  - Attribute: `Time` (`double`): Cumulative simulation time in seconds.
-  - Attribute: `sim_time` (`double`): Alias for `Time`.
-  - Attribute: `Iteration` (`uint32_t`): Iteration number ($0 \dots N$).
-  - Dataset: `/<species_name>` (`double[rows, cols]`):
+The HDF5 file uses an inverted hierarchy where species are top-level datasets and time is the leading extensible dimension:
+
+* Group: `/Species`
+  - Dataset: `/<species_name>`:
+    - **1D Grid**: `double[Time, cells]` (Chunking: `{1, cells}`)
+    - **2D Grid**: `double[Time, rows, cols]` (Chunking: `{1, rows, cols}`)
+    - **3D Grid**: `double[Time, depth, rows, cols]` (Chunking: `{1, depth, rows, cols}`)
+    - Dimension sizes: initial `{0, ...}`, max `{UNLIMITED, ...}`
     - Chunked and compressed (`Deflate`, level 3, `Shuffle`).
-    - Contains concentrations for species (transport and chemistry).
+    - Contains concentrations for transport and chemical species.
+
+* Group: `/Meta`
+  - Dataset: `/Meta/Iterations` (`uint32_t[Time]`): List of exported iteration numbers ($0 \dots N$).
+  - Dataset: `/Meta/Timesteps` (`double[Time]`): Cumulative simulation times corresponding to exported iterations.
 
 * Group: `/Timings` (Profiling & Metadata)
   - Dataset: `/Timings/TotalSimTime` (`double`)
@@ -77,7 +83,7 @@ For each saved iteration $k$:
   - Dataset: `/Timings/SimTimes` (`double[]`): Cumulative simulation times corresponding to `/Timings/Iterations`.
 
 ### 2.2 XDMF Metadata (`<output>.xdmf`)
-XML file adhering to XDMF 3.0 specification:
+XML file adhering to XDMF 3.0 specification using HyperSlabs:
 ```xml
 <?xml version="1.0" ?>
 <Xdmf Version="3.0">
@@ -91,8 +97,15 @@ XML file adhering to XDMF 3.0 specification:
           <DataItem Dimensions="2" NumberType="Float" Format="XML">1.0 1.0</DataItem>
         </Geometry>
         <Attribute Name="Ba" AttributeType="Scalar" Center="Node">
-          <DataItem Format="HDF" DataType="Float" Precision="8" Dimensions="200 200">
-            output.h5:/iteration_k/Ba
+          <DataItem ItemType="HyperSlab" Dimensions="200 200" Type="HyperSlab">
+            <DataItem Dimensions="3 3" Format="XML">
+              k 0 0
+              1 1 1
+              1 200 200
+            </DataItem>
+            <DataItem Format="HDF" DataType="Float" Precision="8" Dimensions="N 200 200">
+              output.h5:/Species/Ba
+            </DataItem>
           </DataItem>
         </Attribute>
         <!-- Additional species attributes -->
@@ -101,7 +114,7 @@ XML file adhering to XDMF 3.0 specification:
   </Domain>
 </Xdmf>
 ```
-ParaView can directly open `<output>.xdmf` to explore species over time.
+ParaView can directly open `<output>.xdmf` to explore species over time without duplicating data.
 
 ---
 

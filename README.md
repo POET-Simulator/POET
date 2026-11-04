@@ -267,11 +267,12 @@ Following values can be set:
 ### Output Files & ParaView Visualization
 
 By default, POET generates native HDF5 output and XDMF 3.0 metadata:
-- **`<out_dir>/output.h5`**: Contains all exported iteration fields under
-  `/Iteration_<k>/Chemistry/<species>` and `/Iteration_<k>/Transport/<species>` with Deflate
-  compression and chunking, as well as wall-clock performance metrics under `/Timings`.
-- **`<out_dir>/output.xdmf`**: Temporal collection referencing `output.h5`. Open
-  this file directly in **ParaView** to inspect 2D spatial distributions and
+- **`<out_dir>/output.h5`**: Contains all exported species fields under
+  `/Species/<species>` with an extensible temporal dimension (`[Time, ...spatial_dims]`),
+  Deflate compression, Shuffle filter, and chunking, alongside metadata in `/Meta` and
+  wall-clock performance metrics under `/Timings`.
+- **`<out_dir>/output.xdmf`**: Temporal collection referencing `output.h5` via HyperSlabs. Open
+  this file directly in **ParaView** to inspect 1D, 2D, or 3D spatial distributions and
   temporal evolution of chemical and transport species.
 - **`<out_dir>/checkpoint_<k>.hdf5`**: Full-state checkpoint files (when
   `--checkpoint-interval` is enabled) storing all grid, chemistry, and

@@ -120,6 +120,12 @@ add_executable(poet_init initializer.cpp)
 target_link_libraries(poet_init PRIVATE POETLib RRuntime CLI11::CLI11)
 target_include_directories(poet_init PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 
-set_target_properties(poet poet_init PROPERTIES ENABLE_EXPORTS TRUE)
+set_target_properties(
+	poet
+	poet_init
+	PROPERTIES
+		ENABLE_EXPORTS TRUE
+		LINK_FLAGS "-Wl,--undefined=VECTOR_PTR"
+)
 
 install(TARGETS poet poet_init DESTINATION bin)

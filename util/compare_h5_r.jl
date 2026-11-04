@@ -235,18 +235,17 @@ end
 """
     discover_h5_iterations(h5_file::HDF5.File)
 
-Discover all iterations present in the HDF5 file.
+Discover all iterations present in the HDF5 file from /Meta/Iterations.
 """
 function discover_h5_iterations(h5_file::HDF5.File)
-    iters = Int[]
-    for k in keys(h5_file)
-        m = match(r"^iteration_([0-9]+)$", k)
-        if m !== nothing
-            push!(iters, parse(Int, m.captures[1]))
-        end
+    if haskey(h5_file, "Meta") && haskey(h5_file["Meta"], "Iterations")
+        iters = Int.(read(h5_file["Meta/Iterations"]))
+        return iters
+    elseif haskey(h5_file, "Timings") && haskey(h5_file["Timings"], "Iterations")
+        iters = Int.(read(h5_file["Timings/Iterations"]))
+        return iters
     end
-    sort!(iters)
-    return iters
+    error("No /Meta/Iterations or /Timings/Iterations found in HDF5 file.")
 end
 
 """
@@ -299,7 +298,7 @@ function compare_poet_outputs(h5_path::String, r_path::String;
     h5open(h5_file_path, "r") do h5
         h5_iters = discover_h5_iterations(h5)
         if isempty(h5_iters)
-            error("No iteration groups (/iteration_<N>) found in HDF5 file: $h5_file_path")
+            error("No iterations found in HDF5 file: $h5_file_path")
         end
 
         # Determine which iterations to compare
@@ -344,14 +343,20 @@ function compare_poet_outputs(h5_path::String, r_path::String;
         overall_identical = true
         results = IterationDiff[]
 
+        meta_iters = discover_h5_iterations(h5)
+
         for iter in common_iters
             r_file = haskey(r_map, iter) ? r_map[iter] : r_map[-1]
             if !quiet
                 println("\n>>> Comparing Iteration $iter (R file: $(basename(r_file)))")
             end
 
-            h5_group = h5["iteration_$iter"]
-            h5_species = keys(h5_group)
+            time_idx = findfirst(==(iter), meta_iters)
+            if time_idx === nothing
+                error("Iteration $iter not found in /Meta/Iterations")
+            end
+
+            h5_species = keys(h5["Species"])
 
             r_data = read_r_file(r_file)
             r_state = extract_state_df(r_data, state)
@@ -380,8 +385,11 @@ function compare_poet_outputs(h5_path::String, r_path::String;
             end
 
             for spec in common_species
-                raw_h5 = read(h5_group[spec])
-                vec_h5 = vec(Float64.(raw_h5))
+                raw_dataset = h5["Species"][spec]
+                nd = ndims(raw_dataset)
+                colons = ntuple(_ -> Colon(), nd - 1)
+                raw_slice = raw_dataset[colons..., time_idx]
+                vec_h5 = vec(Float64.(raw_slice))
 
                 raw_r = get_column_data(r_state, spec)
                 vec_r = vec(Float64.(raw_r))

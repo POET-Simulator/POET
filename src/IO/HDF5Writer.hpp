@@ -11,6 +11,8 @@ namespace poet {
 class HDF5Writer {
 public:
   HDF5Writer(const std::string &filePath, uint32_t rows, uint32_t cols);
+  HDF5Writer(const std::string &filePath, const std::vector<uint32_t> &dims);
+  explicit HDF5Writer(const std::string &filePath, uint32_t cells);
   ~HDF5Writer() = default;
 
   void addIteration(uint32_t iteration, double simTime, const Field &field);
@@ -27,14 +29,25 @@ public:
   const std::vector<double> &getWrittenSimTimes() const {
     return writtenSimTimes_;
   }
+  const std::vector<size_t> &getSpatialDims() const {
+    return spatial_dims_;
+  }
 
 private:
+  void initFile(const std::string &filePath);
+  void writeSpeciesSlice(const std::string &prop, const std::vector<double> &colData,
+                         size_t step_idx);
+
   std::string filePath_;
-  uint32_t rows_;
-  uint32_t cols_;
+  std::vector<size_t> spatial_dims_;
+  size_t totalCells_{0};
+
   std::unique_ptr<HighFive::File> file_;
-  HighFive::DataSetCreateProps props_;
-  HighFive::DataSpace dataSpace_;
+  HighFive::Group speciesGroup_;
+  HighFive::Group metaGroup_;
+  HighFive::DataSet metaIterations_;
+  HighFive::DataSet metaTimesteps_;
+
   std::vector<uint32_t> writtenIterations_;
   std::vector<double> writtenSimTimes_;
 };
