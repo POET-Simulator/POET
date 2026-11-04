@@ -27,7 +27,13 @@ default:
         libgtest-dev doctest-dev
         r-base r-cran-rinside r-cran-rcpp
         doxygen graphviz
-        julia ca-certificates
+        ca-certificates
+        curl
+    - curl -fsSL https://install.julialang.org | sh -s -- 
+      --yes 
+      --path /opt/julia
+    - export PATH=/opt/julia/bin:$PATH
+    - juliaup add release
 
 stages:
   - test
