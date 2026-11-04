@@ -38,17 +38,33 @@ master_init <- function(setup, out_dir, init_field) {
     fmt <- paste0("%0", dgts, "d")
 
     if (is.null(setup[["store_result"]])) {
+        setup$store_result <- FALSE
+    }
+
+    should_store_init <- FALSE
+    if (is.logical(setup$store_result)) {
+        if (length(setup$store_result) == 1 && setup$store_result) {
+            if (is.null(setup[["out_save"]])) {
+                setup$out_save <- seq(1, setup$iterations)
+            }
+            should_store_init <- TRUE
+        } else {
+            if (is.null(setup[["out_save"]])) {
+                setup$out_save <- c(setup$iterations)
+            }
+            setup$store_result <- TRUE
+        }
+    } else if (is.numeric(setup$store_result)) {
+        setup$out_save <- as.integer(setup$store_result)
+        should_store_init <- (0 %in% setup$out_save)
         setup$store_result <- TRUE
     }
 
-    if (setup$store_result) {
+    if (should_store_init && isTRUE(setup$export_r_objects)) {
         init_field_out <- paste0(out_dir, "/iter_", sprintf(fmt = fmt, 0), ".", setup$out_ext)
         init_field <- data.frame(init_field, check.names = FALSE)
         SaveRObj(x = init_field, path = init_field_out)
         msgm("Stored initial field in ", init_field_out)
-        if (is.null(setup[["out_save"]])) {
-            setup$out_save <- seq(1, setup$iterations)
-        }
     }
 
     setup$out_dir <- out_dir

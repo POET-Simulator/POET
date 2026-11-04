@@ -55,13 +55,26 @@ The input file conforms to the structure defined in `struct_init.org`, extended 
 Consistent with [PoetConverter](https://github.com/POET-Simulator/PoetConverter), POET outputs standard 2D/3D datasets per iteration, referenced by XDMF.
 
 ### 2.1 HDF5 Structure (`<output>.h5`)
-For each saved iteration $k$ (at minimum the final iteration, plus configured snapshot iterations):
+Iterations written are controlled by `store_result` in the runtime script (or `--snapshot-interval`):
+- `store_result = TRUE`: initial state (`/iteration_0`) and all iterations ($1 \dots N$).
+- `store_result = c(...)`: selected iterations (including `0` if present).
+- `store_result = FALSE` (default): final iteration ($N$) only.
+
+For each saved iteration $k$:
 * Group: `/iteration_<k>`
   - Attribute: `Time` (`double`): Cumulative simulation time in seconds.
-  - Attribute: `Iteration` (`uint32_t`): Iteration number.
+  - Attribute: `sim_time` (`double`): Alias for `Time`.
+  - Attribute: `Iteration` (`uint32_t`): Iteration number ($0 \dots N$).
   - Dataset: `/<species_name>` (`double[rows, cols]`):
     - Chunked and compressed (`Deflate`, level 3, `Shuffle`).
     - Contains concentrations for species (transport and chemistry).
+
+* Group: `/Timings` (Profiling & Metadata)
+  - Dataset: `/Timings/TotalSimTime` (`double`)
+  - Dataset: `/Timings/ChemistryTime` (`double`)
+  - Dataset: `/Timings/DiffusionTime` (`double`)
+  - Dataset: `/Timings/Iterations` (`uint32_t[]`): List of all exported iteration numbers.
+  - Dataset: `/Timings/SimTimes` (`double[]`): Cumulative simulation times corresponding to `/Timings/Iterations`.
 
 ### 2.2 XDMF Metadata (`<output>.xdmf`)
 XML file adhering to XDMF 3.0 specification:

@@ -48,3 +48,26 @@ TEST(CommandLineParserTest, NonExistentInputFileReturnsError) {
 
   EXPECT_EQ(res, CommandLineParser::ParseResult::ERROR);
 }
+
+TEST(CommandLineParserTest, StoreResultEvaluation) {
+  RuntimeParameters p_all;
+  p_all.store_result_mode = StoreResultMode::ALL_ITERATIONS;
+  EXPECT_TRUE(p_all.shouldStoreIteration(0, 10));
+  EXPECT_TRUE(p_all.shouldStoreIteration(1, 10));
+  EXPECT_TRUE(p_all.shouldStoreIteration(10, 10));
+
+  RuntimeParameters p_last;
+  p_last.store_result_mode = StoreResultMode::LAST_ITERATION;
+  EXPECT_FALSE(p_last.shouldStoreIteration(0, 10));
+  EXPECT_FALSE(p_last.shouldStoreIteration(1, 10));
+  EXPECT_TRUE(p_last.shouldStoreIteration(10, 10));
+
+  RuntimeParameters p_sel;
+  p_sel.store_result_mode = StoreResultMode::SELECTED_ITERATIONS;
+  p_sel.store_result_iterations = {0, 5, 10};
+  EXPECT_TRUE(p_sel.shouldStoreIteration(0, 10));
+  EXPECT_FALSE(p_sel.shouldStoreIteration(1, 10));
+  EXPECT_TRUE(p_sel.shouldStoreIteration(5, 10));
+  EXPECT_FALSE(p_sel.shouldStoreIteration(6, 10));
+  EXPECT_TRUE(p_sel.shouldStoreIteration(10, 10));
+}

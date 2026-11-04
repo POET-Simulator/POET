@@ -114,6 +114,15 @@ void SimulationMaster::initialize(const RuntimeParameters &params) {
     }
   }
 
+  if (impl_->start_iter == 1 &&
+      params.shouldStoreIteration(0, params_.timesteps.size()) &&
+      impl_->h5_writer && impl_->xdmf_writer) {
+    impl_->h5_writer->addIteration(0, impl_->initial_sim_time, grid);
+    std::vector<std::string> all_species = grid.GetProps();
+    impl_->xdmf_writer->addIteration(0, impl_->initial_sim_time, all_species,
+                                    impl_->n_rows, impl_->n_cols);
+  }
+
   MPI_Barrier(comm_);
 
   impl_->chemistry = std::make_unique<ChemistryMaster>(
@@ -140,7 +149,7 @@ void SimulationMaster::initialize(const RuntimeParameters &params) {
   *impl_->rt_setup = source_R(params.runtime_file, Rcpp::Named("local", true));
   *impl_->rt_setup = (*impl_->rt_setup)["value"];
   (*impl_->rt_setup)["out_ext"] = params.out_ext;
-  (*impl_->rt_setup)["store_result"] = (params.as_rds || params.as_qs);
+  (*impl_->rt_setup)["export_r_objects"] = (params.as_rds || params.as_qs);
   (*impl_->rt_setup)["timesteps"] = Rcpp::wrap(params_.timesteps);
 
   *impl_->rt_setup =
@@ -298,7 +307,8 @@ void SimulationMaster::initialize(const RuntimeParameters &params) {
       }
 
       // Snapshot / final HDF5 and XDMF output
-      bool write_snapshot = (ctx.iteration == ctx.max_iterations);
+      bool write_snapshot =
+          params_.shouldStoreIteration(ctx.iteration, ctx.max_iterations);
       if (params_.snapshot_interval > 0 &&
           ctx.iteration % params_.snapshot_interval == 0) {
         write_snapshot = true;

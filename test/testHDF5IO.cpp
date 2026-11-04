@@ -7,6 +7,7 @@
 
 #include <gtest/gtest.h>
 #include <filesystem>
+#include <fstream>
 
 namespace poet {
 
@@ -84,6 +85,105 @@ TEST_F(HDF5IOTest, HDF5AndXDMFWriter) {
   EXPECT_TRUE(std::filesystem::exists(xdmf_path));
   EXPECT_GT(std::filesystem::file_size(h5_path), 0u);
   EXPECT_GT(std::filesystem::file_size(xdmf_path), 0u);
+}
+
+TEST_F(HDF5IOTest, MultiIterationAndInitialState) {
+  std::string h5_path = (test_dir_ / "multi_output.h5").string();
+  std::string xdmf_path = (test_dir_ / "multi_output.xdmf").string();
+
+  uint32_t rows = 2;
+  uint32_t cols = 2;
+
+  HDF5Writer h5_writer(h5_path, rows, cols);
+  XDMFWriter xdmf_writer(xdmf_path, "multi_output.h5", 0.0, 0.0, 1.0, 1.0);
+
+  std::vector<std::string> props = {"Ba", "Cl"};
+  std::vector<std::vector<double>> d0 = {{1.0, 2.0, 3.0, 4.0}, {5.0, 6.0, 7.0, 8.0}};
+  std::vector<std::vector<double>> d1 = {{1.1, 2.1, 3.1, 4.1}, {5.1, 6.1, 7.1, 8.1}};
+  std::vector<std::vector<double>> d2 = {{1.2, 2.2, 3.2, 4.2}, {5.2, 6.2, 7.2, 8.2}};
+
+  Field f0(4, d0, props);
+  Field f1(4, d1, props);
+  Field f2(4, d2, props);
+
+  // Iteration 0 (initial state)
+  h5_writer.addIteration(0, 0.0, f0);
+  xdmf_writer.addIteration(0, 0.0, props, rows, cols);
+
+  // Iteration 1
+  h5_writer.addIteration(1, 50.0, f1);
+  xdmf_writer.addIteration(1, 50.0, props, rows, cols);
+
+  // Iteration 2
+  h5_writer.addIteration(2, 100.0, f2);
+  xdmf_writer.addIteration(2, 100.0, props, rows, cols);
+
+  h5_writer.writeTimings(100.0, 10.0, 5.0, {0.2}, {8.0});
+  xdmf_writer.save();
+
+  EXPECT_TRUE(std::filesystem::exists(h5_path));
+  EXPECT_TRUE(std::filesystem::exists(xdmf_path));
+
+  HighFive::File file(h5_path, HighFive::File::ReadOnly);
+  EXPECT_TRUE(file.exist("iteration_0"));
+  EXPECT_TRUE(file.exist("iteration_1"));
+  EXPECT_TRUE(file.exist("iteration_2"));
+
+  auto g0 = file.getGroup("iteration_0");
+  double t0 = 0.0;
+  double sim_t0 = 0.0;
+  uint32_t it0 = 999;
+  g0.getAttribute("Time").read(t0);
+  g0.getAttribute("sim_time").read(sim_t0);
+  g0.getAttribute("Iteration").read(it0);
+  EXPECT_DOUBLE_EQ(t0, 0.0);
+  EXPECT_DOUBLE_EQ(sim_t0, 0.0);
+  EXPECT_EQ(it0, 0u);
+
+  auto g1 = file.getGroup("iteration_1");
+  double t1 = 0.0;
+  double sim_t1 = 0.0;
+  uint32_t it1 = 999;
+  g1.getAttribute("Time").read(t1);
+  g1.getAttribute("sim_time").read(sim_t1);
+  g1.getAttribute("Iteration").read(it1);
+  EXPECT_DOUBLE_EQ(t1, 50.0);
+  EXPECT_DOUBLE_EQ(sim_t1, 50.0);
+  EXPECT_EQ(it1, 1u);
+
+  auto g2 = file.getGroup("iteration_2");
+  double t2 = 0.0;
+  double sim_t2 = 0.0;
+  uint32_t it2 = 999;
+  g2.getAttribute("Time").read(t2);
+  g2.getAttribute("sim_time").read(sim_t2);
+  g2.getAttribute("Iteration").read(it2);
+  EXPECT_DOUBLE_EQ(t2, 100.0);
+  EXPECT_DOUBLE_EQ(sim_t2, 100.0);
+  EXPECT_EQ(it2, 2u);
+
+  auto timings = file.getGroup("Timings");
+  EXPECT_TRUE(timings.exist("Iterations"));
+  EXPECT_TRUE(timings.exist("SimTimes"));
+
+  std::vector<uint32_t> saved_iters;
+  std::vector<double> saved_times;
+  timings.getDataSet("Iterations").read(saved_iters);
+  timings.getDataSet("SimTimes").read(saved_times);
+
+  EXPECT_EQ(saved_iters, (std::vector<uint32_t>{0, 1, 2}));
+  EXPECT_EQ(saved_times, (std::vector<double>{0.0, 50.0, 100.0}));
+
+  // Check XDMF XML contents
+  std::ifstream xdmf_in(xdmf_path);
+  std::string xdmf_str((std::istreambuf_iterator<char>(xdmf_in)),
+                       std::istreambuf_iterator<char>());
+  EXPECT_NE(xdmf_str.find("iteration_0"), std::string::npos);
+  EXPECT_NE(xdmf_str.find("iteration_1"), std::string::npos);
+  EXPECT_NE(xdmf_str.find("iteration_2"), std::string::npos);
+  EXPECT_NE(xdmf_str.find("Time Value=\"0.000000\""), std::string::npos);
+  EXPECT_NE(xdmf_str.find("Time Value=\"50.000000\""), std::string::npos);
+  EXPECT_NE(xdmf_str.find("Time Value=\"100.000000\""), std::string::npos);
 }
 
 TEST_F(HDF5IOTest, ReadGeneratedBenchmarkHDF5) {

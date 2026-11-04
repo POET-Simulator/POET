@@ -157,6 +157,34 @@ CommandLineParser::parse(int argc, char **argv, RuntimeParameters &params,
     if (rt_setup.containsElementNamed("timesteps")) {
       params.timesteps = Rcpp::as<std::vector<double>>(rt_setup["timesteps"]);
     }
+
+    if (rt_setup.containsElementNamed("store_result")) {
+      SEXP sr = rt_setup["store_result"];
+      if (Rf_isLogical(sr)) {
+        Rcpp::LogicalVector lv(sr);
+        if (lv.size() > 0 && lv[0] == TRUE) {
+          params.store_result_mode = StoreResultMode::ALL_ITERATIONS;
+          if (rt_setup.containsElementNamed("out_save")) {
+            SEXP os = rt_setup["out_save"];
+            if (Rf_isInteger(os) || Rf_isReal(os)) {
+              params.store_result_mode = StoreResultMode::SELECTED_ITERATIONS;
+              params.store_result_iterations = Rcpp::as<std::vector<uint32_t>>(os);
+            }
+          }
+        } else {
+          params.store_result_mode = StoreResultMode::LAST_ITERATION;
+        }
+      } else if (Rf_isInteger(sr) || Rf_isReal(sr)) {
+        params.store_result_mode = StoreResultMode::SELECTED_ITERATIONS;
+        params.store_result_iterations = Rcpp::as<std::vector<uint32_t>>(sr);
+      }
+    } else if (rt_setup.containsElementNamed("out_save")) {
+      SEXP os = rt_setup["out_save"];
+      if (Rf_isInteger(os) || Rf_isReal(os)) {
+        params.store_result_mode = StoreResultMode::SELECTED_ITERATIONS;
+        params.store_result_iterations = Rcpp::as<std::vector<uint32_t>>(os);
+      }
+    }
   } catch (const std::exception &e) {
     if (rank == 0) {
       ERRMSG("Error while parsing R scripts: " + std::string(e.what()));

@@ -284,6 +284,7 @@ Main comparison entry point.
 function compare_poet_outputs(h5_path::String, r_path::String;
                               target_iteration::Union{Int, Nothing}=nothing,
                               state::Symbol=:C,
+                              skip_initial::Bool=false,
                               verbose::Bool=false,
                               quiet::Bool=false)
     init_r_environment()
@@ -319,6 +320,10 @@ function compare_poet_outputs(h5_path::String, r_path::String;
                     end
                 end
             end
+        end
+
+        if skip_initial
+            filter!(i -> i != 0, common_iters)
         end
 
         if isempty(common_iters)
@@ -460,6 +465,7 @@ Arguments:
 Options:
   -i, --iteration <N>   Compare only a specific iteration (default: all common)
   -s, --state <C|T>     State dataframe in R file to compare against (default: C)
+  --skip-initial        Skip comparison of initial state (iteration 0)
   -v, --verbose         Print per-cell mismatch details when differences exist
   -q, --quiet           Quiet mode (suppress tables, return exit code 0 or 1)
   --junit <file.xml>    Write JUnit XML test report for GitLab CI
@@ -487,6 +493,7 @@ function main(args=ARGS)
 
     target_iter = nothing
     target_state = :C
+    skip_initial = false
     verbose = false
     quiet = false
     junit_path = nothing
@@ -507,6 +514,8 @@ function main(args=ARGS)
                 error("Missing value for $arg")
             end
             target_state = Symbol(uppercase(args[idx]))
+        elseif arg == "--skip-initial"
+            skip_initial = true
         elseif arg in ("-v", "--verbose")
             verbose = true
         elseif arg in ("-q", "--quiet")
@@ -538,6 +547,7 @@ function main(args=ARGS)
         identical, results = compare_poet_outputs(h5_path, r_path;
                                                   target_iteration=target_iter,
                                                   state=target_state,
+                                                  skip_initial=skip_initial,
                                                   verbose=verbose,
                                                   quiet=quiet)
 

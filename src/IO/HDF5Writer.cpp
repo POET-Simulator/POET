@@ -25,10 +25,14 @@ HDF5Writer::HDF5Writer(const std::string &filePath, uint32_t rows, uint32_t cols
 
 void HDF5Writer::addIteration(uint32_t iteration, double simTime,
                               const Field &field) {
+  writtenIterations_.push_back(iteration);
+  writtenSimTimes_.push_back(simTime);
+
   std::string groupName = "iteration_" + std::to_string(iteration);
   auto group = file_->createGroup(groupName);
 
   group.createAttribute("Time", simTime);
+  group.createAttribute("sim_time", simTime);
   group.createAttribute("Iteration", iteration);
 
   for (const auto &prop : field.GetProps()) {
@@ -42,10 +46,14 @@ void HDF5Writer::addIteration(uint32_t iteration, double simTime,
 
 void HDF5Writer::addIteration(uint32_t iteration, double simTime,
                               const Field &transField, const Field &chemField) {
+  writtenIterations_.push_back(iteration);
+  writtenSimTimes_.push_back(simTime);
+
   std::string groupName = "iteration_" + std::to_string(iteration);
   auto group = file_->createGroup(groupName);
 
   group.createAttribute("Time", simTime);
+  group.createAttribute("sim_time", simTime);
   group.createAttribute("Iteration", iteration);
 
   std::set<std::string> written_props;
@@ -88,6 +96,11 @@ void HDF5Writer::writeTimings(double totalSimTime, double chemTime,
   }
   if (!workerPhreeqc.empty()) {
     timingsGroup.createDataSet("WorkerPhreeqc", workerPhreeqc);
+  }
+
+  if (!writtenIterations_.empty()) {
+    timingsGroup.createDataSet("Iterations", writtenIterations_);
+    timingsGroup.createDataSet("SimTimes", writtenSimTimes_);
   }
 }
 

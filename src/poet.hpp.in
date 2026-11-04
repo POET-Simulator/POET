@@ -22,6 +22,7 @@
 
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -37,6 +38,12 @@ static const inline std::string init_r_library = R"(@R_INIT_LIB@)";
 static const inline std::string ai_surrogate_r_library =
     R"(@R_AI_SURROGATE_LIB@)";
 static const inline std::string r_runtime_parameters = "mysetup";
+
+enum class StoreResultMode {
+  LAST_ITERATION,
+  ALL_ITERATIONS,
+  SELECTED_ITERATIONS
+};
 
 struct RuntimeParameters {
   std::string init_file;
@@ -75,4 +82,21 @@ struct RuntimeParameters {
   std::uint32_t checkpoint_interval = 0;
   std::string resume_file;
   std::uint32_t snapshot_interval = 0;
+
+  StoreResultMode store_result_mode = StoreResultMode::LAST_ITERATION;
+  std::vector<uint32_t> store_result_iterations;
+
+  bool shouldStoreIteration(uint32_t iteration, uint32_t max_iterations) const {
+    switch (store_result_mode) {
+    case StoreResultMode::ALL_ITERATIONS:
+      return true;
+    case StoreResultMode::LAST_ITERATION:
+      return (iteration == max_iterations);
+    case StoreResultMode::SELECTED_ITERATIONS:
+      return std::find(store_result_iterations.begin(),
+                       store_result_iterations.end(),
+                       iteration) != store_result_iterations.end();
+    }
+    return (iteration == max_iterations);
+  }
 };
