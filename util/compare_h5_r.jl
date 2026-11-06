@@ -325,6 +325,8 @@ function compare_poet_outputs(h5_path::String, r_path::String;
             filter!(i -> i != 0, common_iters)
         end
 
+        sort!(common_iters)
+
         if isempty(common_iters)
             error("No common iterations found to compare between HDF5 ($h5_iters) and R ($(keys(r_map))).")
         end
@@ -427,33 +429,39 @@ function compare_poet_outputs(h5_path::String, r_path::String;
 end
 
 """
+    write_junit_report(filepath::String, r::IterationDiff)
     write_junit_report(filepath::String, results::Vector{IterationDiff})
 
 Write comparison results in JUnit XML format compatible with GitLab CI test reports.
+Only reports the last iteration to prevent flooding GitLab CI with test artifacts.
 """
-function write_junit_report(filepath::String, results::Vector{IterationDiff})
-    total_tests = sum(length(r.species_diffs) for r in results)
-    total_failures = sum(count(!s.all_bit_identical for s in r.species_diffs) for r in results)
+function write_junit_report(filepath::String, r::IterationDiff)
+    total_tests = length(r.species_diffs)
+    total_failures = count(!s.all_bit_identical for s in r.species_diffs)
 
     open(filepath, "w") do io
         println(io, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>")
         println(io, "<testsuites name=\"POET Output Parity Verification\" tests=\"$total_tests\" failures=\"$total_failures\" errors=\"0\">")
-        for r in results
-            suite_failures = count(!s.all_bit_identical for s in r.species_diffs)
-            println(io, "  <testsuite name=\"Iteration_$(r.iteration)\" tests=\"$(length(r.species_diffs))\" failures=\"$suite_failures\" errors=\"0\">")
-            for s in r.species_diffs
-                if s.all_bit_identical
-                    println(io, "    <testcase classname=\"Iteration_$(r.iteration)\" name=\"$(s.name)\" time=\"0.0\"/>")
-                else
-                    println(io, "    <testcase classname=\"Iteration_$(r.iteration)\" name=\"$(s.name)\" time=\"0.0\">")
-                    println(io, "      <failure message=\"Species $(s.name) bit mismatch: $(s.bit_matches)/$(s.n_elements) bit-identical, max ULP $(s.max_ulp), max abs diff $(s.max_abs_diff)\"/>")
-                    println(io, "    </testcase>")
-                end
+        println(io, "  <testsuite name=\"Iteration_$(r.iteration)\" tests=\"$total_tests\" failures=\"$total_failures\" errors=\"0\">")
+        for s in r.species_diffs
+            if s.all_bit_identical
+                println(io, "    <testcase classname=\"Iteration_$(r.iteration)\" name=\"$(s.name)\" time=\"0.0\"/>")
+            else
+                println(io, "    <testcase classname=\"Iteration_$(r.iteration)\" name=\"$(s.name)\" time=\"0.0\">")
+                println(io, "      <failure message=\"Species $(s.name) bit mismatch: $(s.bit_matches)/$(s.n_elements) bit-identical, max ULP $(s.max_ulp), max abs diff $(s.max_abs_diff)\"/>")
+                println(io, "    </testcase>")
             end
-            println(io, "  </testsuite>")
         end
+        println(io, "  </testsuite>")
         println(io, "</testsuites>")
     end
+end
+
+function write_junit_report(filepath::String, results::Vector{IterationDiff})
+    if isempty(results)
+        return
+    end
+    write_junit_report(filepath, results[end])
 end
 
 """
@@ -476,7 +484,7 @@ Options:
   --skip-initial        Skip comparison of initial state (iteration 0)
   -v, --verbose         Print per-cell mismatch details when differences exist
   -q, --quiet           Quiet mode (suppress tables, return exit code 0 or 1)
-  --junit <file.xml>    Write JUnit XML test report for GitLab CI
+  --junit <file.xml>    Write JUnit XML test report for GitLab CI (last iteration only)
   -h, --help            Show this help message
 
 Examples:
