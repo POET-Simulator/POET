@@ -23,8 +23,15 @@ void SimulationWorker::initialize(const RuntimeParameters &params) {
   params_ = params;
   RInsidePOET &R = RInsidePOET::getInstance();
 
+  bool is_hdf5_init = (params.init_file.rfind(".h5") != std::string::npos ||
+                       params.init_file.rfind(".hdf5") != std::string::npos);
+
   impl_->init_list = std::make_unique<InitialList>(R);
-  impl_->init_list->importList(params.init_params, true /* is_worker = true */);
+  if (is_hdf5_init) {
+    impl_->init_list->importHDF5(params.init_file, true /* is_worker = true */);
+  } else {
+    impl_->init_list->importList(params.init_params, true /* is_worker = true */);
+  }
 
   MPI_Barrier(comm_);
 

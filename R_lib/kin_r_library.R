@@ -38,17 +38,33 @@ master_init <- function(setup, out_dir, init_field) {
     fmt <- paste0("%0", dgts, "d")
 
     if (is.null(setup[["store_result"]])) {
+        setup$store_result <- FALSE
+    }
+
+    should_store_init <- FALSE
+    if (is.logical(setup$store_result)) {
+        if (length(setup$store_result) == 1 && setup$store_result) {
+            if (is.null(setup[["out_save"]])) {
+                setup$out_save <- seq(1, setup$iterations)
+            }
+            should_store_init <- TRUE
+        } else {
+            if (is.null(setup[["out_save"]])) {
+                setup$out_save <- c(setup$iterations)
+            }
+            setup$store_result <- TRUE
+        }
+    } else if (is.numeric(setup$store_result)) {
+        setup$out_save <- as.integer(setup$store_result)
+        should_store_init <- (0 %in% setup$out_save)
         setup$store_result <- TRUE
     }
 
-    if (setup$store_result) {
+    if (should_store_init && isTRUE(setup$export_r_objects)) {
         init_field_out <- paste0(out_dir, "/iter_", sprintf(fmt = fmt, 0), ".", setup$out_ext)
         init_field <- data.frame(init_field, check.names = FALSE)
         SaveRObj(x = init_field, path = init_field_out)
         msgm("Stored initial field in ", init_field_out)
-        if (is.null(setup[["out_save"]])) {
-            setup$out_save <- seq(1, setup$iterations)
-        }
     }
 
     setup$out_dir <- out_dir
@@ -116,7 +132,7 @@ GetWorkPackageSizesVector <- function(n_packages, package_size, len) {
 
 
 ## Handler to read R objs from binary files using either builtin
-## readRDS(), qs::qread() or qs2::qs_read() based on file extension
+## readRDS() or qs2::qs_read() based on file extension
 ReadRObj <- function(path) {
     ## code borrowed from tools::file_ext()
     pos <- regexpr("\\.([[:alnum:]]+)$", path)
@@ -124,13 +140,13 @@ ReadRObj <- function(path) {
 
     switch(extension,
         rds = readRDS(path),
-        qs  = qs::qread(path),
+        qs  = qs2::qs_read(path),
         qs2 = qs2::qs_read(path)
     )
 }
 
 ## Handler to store R objs to binary files using either builtin
-## saveRDS() or qs::qsave() based on file extension
+## saveRDS() or qs2::qs_save() based on file extension
 SaveRObj <- function(x, path) {
     ## msgm("Storing to", path)
     ## code borrowed from tools::file_ext()
@@ -139,7 +155,7 @@ SaveRObj <- function(x, path) {
 
     switch(extension,
         rds = saveRDS(object = x, file = path),
-        qs  = qs::qsave(x = x, file = path),
+        qs  = qs2::qs_save(object = x, file = path),
         qs2 = qs2::qs_save(object = x, file = path)
     )
 }

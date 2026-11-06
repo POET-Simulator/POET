@@ -37,14 +37,16 @@ void SimulationLoop::notify(SimulationEvent event, const IterationContext &ctx,
 }
 
 void SimulationLoop::run(const std::vector<double> &timesteps,
-                         SimulationState &state) {
+                         SimulationState &state, uint32_t start_iter,
+                         double initial_sim_time) {
   const uint32_t max_iterations = static_cast<uint32_t>(timesteps.size());
-  double sim_time = 0.0;
+  double sim_time = initial_sim_time;
 
-  IterationContext global_ctx{0, max_iterations, 0.0, 0.0};
+  IterationContext global_ctx{start_iter > 1 ? start_iter - 1 : 0,
+                              max_iterations, 0.0, sim_time};
   notify(SimulationEvent::SIMULATION_START, global_ctx, state);
 
-  for (uint32_t iter = 1; iter <= max_iterations; ++iter) {
+  for (uint32_t iter = start_iter; iter <= max_iterations; ++iter) {
     const double dt = timesteps[iter - 1];
 
     IterationContext ctx{iter, max_iterations, dt, sim_time};

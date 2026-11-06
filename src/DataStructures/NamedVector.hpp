@@ -18,8 +18,16 @@ public:
   bool empty() const { return (this->size() == 0); }
 
   std::vector<std::string> getNames() const {
+    if (this->size() == 0 || !this->hasAttribute("names")) {
+      return {};
+    }
     return Rcpp::as<std::vector<std::string>>(this->names());
   }
-  std::vector<T> getValues() const { return Rcpp::as<std::vector<T>>(*this); }
+  std::vector<T> getValues() const {
+    if (this->size() == 0) {
+      return {};
+    }
+    return Rcpp::as<std::vector<T>>(*this);
+  }
 };
 } // namespace poet

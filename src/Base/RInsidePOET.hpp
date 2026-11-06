@@ -3,6 +3,7 @@
 #include <RInside.h>
 #include <Rcpp.h>
 #include <Rinternals.h>
+#include <Rversion.h>
 #include <exception>
 #include <memory>
 #include <string>

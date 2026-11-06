@@ -62,9 +62,47 @@ CommandLineParser::parse(int argc, char **argv, RuntimeParameters &params,
                "Enable AI surrogate for chemistry module");
 
   app.add_flag("--rds", params.as_rds,
-               "Save output as .rds file instead of default .qs2");
+               "Save output as .rds file instead of default HDF5");
   app.add_flag("--qs", params.as_qs,
-               "Save output as .qs file instead of default .qs2");
+               "Save output as .qs file instead of default HDF5");
+
+  app.add_option("--checkpoint-interval", params.checkpoint_interval,
+                 "Save checkpoint every N iterations (0 = disabled)")
+      ->default_val(0);
+
+  app.add_option("--resume", params.resume_file,
+                 "Resume simulation from checkpoint HDF5 file");
+
+  app.add_option("--snapshot-interval", params.snapshot_interval,
+                 "Save output snapshot every N iterations (0 = only final)")
+      ->default_val(0);
+
+  std::string comp_str = "deflate";
+  std::vector<std::string> valid_compressions = {"deflate", "none"};
+#ifdef POET_HAVE_ZSTD
+  valid_compressions.push_back("zstd");
+#endif
+#ifdef POET_HAVE_BLOSC
+  valid_compressions.push_back("blosc");
+#endif
+
+  std::string comp_help = "HDF5 compression algorithm. Available: [deflate, none";
+#ifdef POET_HAVE_ZSTD
+  comp_help += ", zstd";
+#endif
+#ifdef POET_HAVE_BLOSC
+  comp_help += ", blosc";
+#endif
+  comp_help += "] (default: deflate)";
+
+  app.add_option("--compression", comp_str, comp_help)
+      ->check(CLI::IsMember(valid_compressions, CLI::ignore_case))
+      ->default_val("deflate");
+
+  app.add_option("--compression-level", params.compression_level,
+                 "Compression level (deflate/blosc: 1-9, zstd: 1-19, default: 3)")
+      ->check(CLI::Range(1, 19))
+      ->default_val(3);
 
   app.add_option("runtime_file", params.runtime_file,
                  "Runtime R script defining the simulation")
@@ -73,7 +111,7 @@ CommandLineParser::parse(int argc, char **argv, RuntimeParameters &params,
 
   app.add_option(
          "init_file", params.init_file,
-         "Initial R script defining the simulation, produced by poet_init")
+         "Initial simulation file (.h5, .qs2, .rds) produced by poet_init")
       ->required()
       ->check(CLI::ExistingFile);
 
@@ -96,15 +134,35 @@ CommandLineParser::parse(int argc, char **argv, RuntimeParameters &params,
   }
 
   // Set output extension
-  params.out_ext = "qs2";
+  bool is_hdf5_init = (params.init_file.rfind(".h5") != std::string::npos ||
+                       params.init_file.rfind(".hdf5") != std::string::npos);
+
+  params.out_ext = "h5";
   if (params.as_rds) {
     params.out_ext = "rds";
   } else if (params.as_qs) {
     params.out_ext = "qs";
   }
 
+  std::string comp_lower = comp_str;
+  std::transform(comp_lower.begin(), comp_lower.end(), comp_lower.begin(),
+                 [](unsigned char c) { return std::tolower(c); });
+  if (comp_lower == "none") {
+    params.compression_type = CompressionType::NONE;
+  } else if (comp_lower == "deflate") {
+    params.compression_type = CompressionType::DEFLATE;
+  } else if (comp_lower == "zstd") {
+    params.compression_type = CompressionType::ZSTD;
+  } else if (comp_lower == "blosc") {
+    params.compression_type = CompressionType::BLOSC;
+  }
+
   if (rank == 0) {
     MSG("Output format/extension is " + params.out_ext);
+    if (params.out_ext == "h5") {
+      MSG("HDF5 compression is " + comp_lower +
+          " (level " + std::to_string(params.compression_level) + ")");
+    }
     MSG("Work Package Size: " + std::to_string(params.work_package_size));
     MSG("DHT is " + BOOL_PRINT(params.use_dht));
     MSG("AI Surrogate is " + BOOL_PRINT(params.use_ai_surrogate));
@@ -129,16 +187,48 @@ CommandLineParser::parse(int argc, char **argv, RuntimeParameters &params,
     poet::RInsidePOET &R = poet::RInsidePOET::getInstance();
     R.parseEval(kin_r_library);
 
-    poet::DEFunc ReadRObj_R("ReadRObj");
     poet::DEFunc source_R("source");
 
-    params.init_params = ReadRObj_R(params.init_file);
+    if (!is_hdf5_init) {
+      poet::DEFunc ReadRObj_R("ReadRObj");
+      params.init_params = ReadRObj_R(params.init_file);
+    }
 
     Rcpp::List rt_setup = source_R(params.runtime_file, Rcpp::Named("local", true));
     rt_setup = rt_setup["value"];
     rt_setup["out_ext"] = params.out_ext;
 
-    params.timesteps = Rcpp::as<std::vector<double>>(rt_setup["timesteps"]);
+    if (rt_setup.containsElementNamed("timesteps")) {
+      params.timesteps = Rcpp::as<std::vector<double>>(rt_setup["timesteps"]);
+    }
+
+    if (rt_setup.containsElementNamed("store_result")) {
+      SEXP sr = rt_setup["store_result"];
+      if (Rf_isLogical(sr)) {
+        Rcpp::LogicalVector lv(sr);
+        if (lv.size() > 0 && lv[0] == TRUE) {
+          params.store_result_mode = StoreResultMode::ALL_ITERATIONS;
+          if (rt_setup.containsElementNamed("out_save")) {
+            SEXP os = rt_setup["out_save"];
+            if (Rf_isInteger(os) || Rf_isReal(os)) {
+              params.store_result_mode = StoreResultMode::SELECTED_ITERATIONS;
+              params.store_result_iterations = Rcpp::as<std::vector<uint32_t>>(os);
+            }
+          }
+        } else {
+          params.store_result_mode = StoreResultMode::LAST_ITERATION;
+        }
+      } else if (Rf_isInteger(sr) || Rf_isReal(sr)) {
+        params.store_result_mode = StoreResultMode::SELECTED_ITERATIONS;
+        params.store_result_iterations = Rcpp::as<std::vector<uint32_t>>(sr);
+      }
+    } else if (rt_setup.containsElementNamed("out_save")) {
+      SEXP os = rt_setup["out_save"];
+      if (Rf_isInteger(os) || Rf_isReal(os)) {
+        params.store_result_mode = StoreResultMode::SELECTED_ITERATIONS;
+        params.store_result_iterations = Rcpp::as<std::vector<uint32_t>>(os);
+      }
+    }
   } catch (const std::exception &e) {
     if (rank == 0) {
       ERRMSG("Error while parsing R scripts: " + std::string(e.what()));

@@ -45,8 +45,11 @@ public:
    *
    * @param timesteps Vector of delta-t durations in seconds
    * @param state Active simulation state container
+   * @param start_iter 1-based start iteration (default 1, >1 for resumed runs)
+   * @param initial_sim_time Initial cumulative simulation time in seconds (default 0.0)
    */
-  void run(const std::vector<double> &timesteps, SimulationState &state);
+  void run(const std::vector<double> &timesteps, SimulationState &state,
+           uint32_t start_iter = 1, double initial_sim_time = 0.0);
 
 private:
   void notify(SimulationEvent event, const IterationContext &ctx,
