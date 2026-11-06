@@ -68,7 +68,7 @@ The HDF5 file uses an inverted hierarchy where species are top-level datasets an
     - **2D Grid**: `double[Time, rows, cols]` (Chunking: `{1, rows, cols}`)
     - **3D Grid**: `double[Time, depth, rows, cols]` (Chunking: `{1, depth, rows, cols}`)
     - Dimension sizes: initial `{0, ...}`, max `{UNLIMITED, ...}`
-    - Chunked and compressed (`Deflate`, level 3, `Shuffle`).
+    - Chunked and compressed according to `--compression` and `--compression-level` (default: `Deflate`, level 3, `Shuffle`).
     - Contains concentrations for transport and chemical species.
 
 * Group: `/Meta`
@@ -82,7 +82,19 @@ The HDF5 file uses an inverted hierarchy where species are top-level datasets an
   - Dataset: `/Timings/Iterations` (`uint32_t[]`): List of all exported iteration numbers.
   - Dataset: `/Timings/SimTimes` (`double[]`): Cumulative simulation times corresponding to `/Timings/Iterations`.
 
-### 2.2 XDMF Metadata (`<output>.xdmf`)
+### 2.2 Compression Algorithms & Filter IDs
+POET supports several compression pipelines configured via CLI (`--compression` and `--compression-level`):
+
+| Algorithm | Filter ID | Byte-Shuffle | Description & Availability |
+|---|---|---|---|
+| **`deflate`** (Default) | `H5Z_FILTER_DEFLATE` (1) | Yes (`H5Z_FILTER_SHUFFLE`) | Standard gzip-compatible compression. Maximum interoperability with standard tools (ParaView, VisIt, HDFView, h5py, rhdf5) without custom filter plugins. Levels 1–9 (default 3). |
+| **`none`** | None | No | Uncompressed chunked storage for maximum I/O throughput when storage space is unconstrained. |
+| **`zstd`** | `32015` | Yes (`H5Z_FILTER_SHUFFLE`) | Modern high-throughput Zstandard compression with excellent compression ratios and fast decompression. Conditionally compiled if `libzstd` is detected. Levels 1–19 (default 3). |
+| **`blosc`** | `32001` | Internal Blosc shuffle | Blosc high-performance multi-threaded meta-compressor. Conditionally compiled if `libblosc` is detected. Levels 1–9 (default 3). |
+
+In-process registration (`H5Zregister`) is executed automatically inside POET on startup, allowing direct read/write of datasets without requiring an external `HDF5_PLUGIN_PATH`.
+
+### 2.3 XDMF Metadata (`<output>.xdmf`)
 XML file adhering to XDMF 3.0 specification using HyperSlabs:
 ```xml
 <?xml version="1.0" ?>
@@ -115,6 +127,10 @@ XML file adhering to XDMF 3.0 specification using HyperSlabs:
 </Xdmf>
 ```
 ParaView can directly open `<output>.xdmf` to explore species over time without duplicating data.
+
+> [!IMPORTANT]
+> **ParaView Reader Selection:**
+> When opening `<output>.xdmf` in ParaView, a prompt ("Open Data With...") asks to choose the reader. Always select **`XDMF Reader`** (the default/legacy reader). Do **not** select `Xdmf3 Reader S` or `Xdmf3 Reader T`, as ParaView's upstream Xdmf3 parser has a known defect with temporal HyperSlab arrays (`Skipping unrecognized array type [None]`), which prevents scalar arrays from being loaded.
 
 ---
 

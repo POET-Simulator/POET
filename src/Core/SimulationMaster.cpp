@@ -94,7 +94,8 @@ void SimulationMaster::initialize(const RuntimeParameters &params) {
 
   try {
     impl_->h5_writer = std::make_unique<HDF5Writer>(
-        params.out_dir + "/output.h5", impl_->n_rows, impl_->n_cols);
+        params.out_dir + "/output.h5", impl_->n_rows, impl_->n_cols,
+        params.compression_type, params.compression_level);
     impl_->xdmf_writer = std::make_unique<XDMFWriter>(
         params.out_dir + "/output.xdmf", "output.h5", 0.0, 0.0, dy, dx);
   } catch (const std::exception &e) {

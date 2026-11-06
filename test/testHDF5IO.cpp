@@ -235,6 +235,73 @@ TEST_F(HDF5IOTest, OneDimensionalGridOutput) {
   EXPECT_NE(xdmf_str.find("output_1d.h5:/Species/Tracer"), std::string::npos);
 }
 
+#ifdef POET_HAVE_ZSTD
+TEST_F(HDF5IOTest, ZstdCompressionRoundtrip) {
+  std::string h5_path = (test_dir_ / "zstd_output.h5").string();
+  HDF5Writer h5_writer(h5_path, 2, 2, CompressionType::ZSTD, 3);
+
+  std::vector<std::string> props = {"ZstdSpec"};
+  std::vector<std::vector<double>> d0 = {{100.5, 200.5, 300.5, 400.5}};
+  Field f0(4, d0, props);
+
+  h5_writer.addIteration(0, 0.0, f0);
+
+  HighFive::File file(h5_path, HighFive::File::ReadOnly);
+  EXPECT_TRUE(file.exist("Species"));
+  auto ds = file.getGroup("Species").getDataSet("ZstdSpec");
+  EXPECT_EQ(ds.getDimensions(), (std::vector<size_t>{1, 2, 2}));
+
+  std::vector<double> read_val(4);
+  ds.select({0, 0, 0}, {1, 2, 2}).read_raw(read_val.data());
+  EXPECT_DOUBLE_EQ(read_val[0], 100.5);
+  EXPECT_DOUBLE_EQ(read_val[3], 400.5);
+}
+#endif
+
+#ifdef POET_HAVE_BLOSC
+TEST_F(HDF5IOTest, BloscCompressionRoundtrip) {
+  std::string h5_path = (test_dir_ / "blosc_output.h5").string();
+  HDF5Writer h5_writer(h5_path, 2, 2, CompressionType::BLOSC, 3);
+
+  std::vector<std::string> props = {"BloscSpec"};
+  std::vector<std::vector<double>> d0 = {{10.1, 20.2, 30.3, 40.4}};
+  Field f0(4, d0, props);
+
+  h5_writer.addIteration(0, 0.0, f0);
+
+  HighFive::File file(h5_path, HighFive::File::ReadOnly);
+  EXPECT_TRUE(file.exist("Species"));
+  auto ds = file.getGroup("Species").getDataSet("BloscSpec");
+  EXPECT_EQ(ds.getDimensions(), (std::vector<size_t>{1, 2, 2}));
+
+  std::vector<double> read_val(4);
+  ds.select({0, 0, 0}, {1, 2, 2}).read_raw(read_val.data());
+  EXPECT_DOUBLE_EQ(read_val[0], 10.1);
+  EXPECT_DOUBLE_EQ(read_val[3], 40.4);
+}
+#endif
+
+TEST_F(HDF5IOTest, NoCompressionRoundtrip) {
+  std::string h5_path = (test_dir_ / "none_output.h5").string();
+  HDF5Writer h5_writer(h5_path, 2, 2, CompressionType::NONE);
+
+  std::vector<std::string> props = {"RawSpec"};
+  std::vector<std::vector<double>> d0 = {{1.0, 2.0, 3.0, 4.0}};
+  Field f0(4, d0, props);
+
+  h5_writer.addIteration(0, 0.0, f0);
+
+  HighFive::File file(h5_path, HighFive::File::ReadOnly);
+  EXPECT_TRUE(file.exist("Species"));
+  auto ds = file.getGroup("Species").getDataSet("RawSpec");
+  EXPECT_EQ(ds.getDimensions(), (std::vector<size_t>{1, 2, 2}));
+
+  std::vector<double> read_val(4);
+  ds.select({0, 0, 0}, {1, 2, 2}).read_raw(read_val.data());
+  EXPECT_DOUBLE_EQ(read_val[0], 1.0);
+  EXPECT_DOUBLE_EQ(read_val[3], 4.0);
+}
+
 TEST_F(HDF5IOTest, ReadGeneratedBenchmarkHDF5) {
   std::string bench_file = "bench/barite/barite_200.h5";
   if (std::filesystem::exists(bench_file)) {

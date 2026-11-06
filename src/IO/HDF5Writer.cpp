@@ -1,4 +1,7 @@
 #include "HDF5Writer.hpp"
+#include "Filters/HDF5FilterBlosc.hpp"
+#include "Filters/HDF5FilterZstd.hpp"
+#include "Filters/HDF5Filters.hpp"
 
 #include <filesystem>
 #include <numeric>
@@ -7,14 +10,17 @@
 
 namespace poet {
 
-HDF5Writer::HDF5Writer(const std::string &filePath, uint32_t rows, uint32_t cols)
-    : filePath_(filePath), spatial_dims_({static_cast<size_t>(rows), static_cast<size_t>(cols)}) {
+HDF5Writer::HDF5Writer(const std::string &filePath, uint32_t rows, uint32_t cols,
+                       CompressionType compression, uint32_t compression_level)
+    : filePath_(filePath), spatial_dims_({static_cast<size_t>(rows), static_cast<size_t>(cols)}),
+      compression_type_(compression), compression_level_(compression_level) {
   totalCells_ = static_cast<size_t>(rows) * static_cast<size_t>(cols);
   initFile(filePath);
 }
 
-HDF5Writer::HDF5Writer(const std::string &filePath, const std::vector<uint32_t> &dims)
-    : filePath_(filePath) {
+HDF5Writer::HDF5Writer(const std::string &filePath, const std::vector<uint32_t> &dims,
+                       CompressionType compression, uint32_t compression_level)
+    : filePath_(filePath), compression_type_(compression), compression_level_(compression_level) {
   if (dims.empty()) {
     throw std::runtime_error("HDF5Writer: spatial dimensions cannot be empty");
   }
@@ -27,13 +33,17 @@ HDF5Writer::HDF5Writer(const std::string &filePath, const std::vector<uint32_t> 
   initFile(filePath);
 }
 
-HDF5Writer::HDF5Writer(const std::string &filePath, uint32_t cells)
+HDF5Writer::HDF5Writer(const std::string &filePath, uint32_t cells,
+                       CompressionType compression, uint32_t compression_level)
     : filePath_(filePath), spatial_dims_({static_cast<size_t>(cells)}),
-      totalCells_(static_cast<size_t>(cells)) {
+      totalCells_(static_cast<size_t>(cells)),
+      compression_type_(compression), compression_level_(compression_level) {
   initFile(filePath);
 }
 
 void HDF5Writer::initFile(const std::string &filePath) {
+  registerHDF5CompressionFilters();
+
   std::filesystem::path p(filePath);
   if (p.has_parent_path()) {
     std::filesystem::create_directories(p.parent_path());
@@ -71,8 +81,30 @@ void HDF5Writer::writeSpeciesSlice(const std::string &prop,
 
     HighFive::DataSetCreateProps props;
     props.add(HighFive::Chunking(chunk_dims));
-    props.add(HighFive::Shuffle());
-    props.add(HighFive::Deflate(3));
+
+    switch (compression_type_) {
+    case CompressionType::DEFLATE:
+      props.add(HighFive::Shuffle());
+      props.add(HighFive::Deflate(compression_level_));
+      break;
+    case CompressionType::ZSTD:
+#ifdef POET_HAVE_ZSTD
+      props.add(HighFive::Shuffle());
+      props.add(HDF5Zstd{compression_level_});
+#else
+      throw std::runtime_error("POET was compiled without Zstandard support");
+#endif
+      break;
+    case CompressionType::BLOSC:
+#ifdef POET_HAVE_BLOSC
+      props.add(HDF5Blosc{compression_level_});
+#else
+      throw std::runtime_error("POET was compiled without Blosc support");
+#endif
+      break;
+    case CompressionType::NONE:
+      break;
+    }
 
     speciesGroup_.createDataSet<double>(
         prop, HighFive::DataSpace(init_dims, max_dims), props);
