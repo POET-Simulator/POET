@@ -66,7 +66,7 @@ void HDF5Writer::writeSpeciesSlice(const std::string &prop,
     std::vector<size_t> max_dims = {HighFive::DataSpace::UNLIMITED};
     max_dims.insert(max_dims.end(), spatial_dims_.begin(), spatial_dims_.end());
 
-    std::vector<size_t> chunk_dims = {1};
+    std::vector<hsize_t> chunk_dims = {1};
     chunk_dims.insert(chunk_dims.end(), spatial_dims_.begin(), spatial_dims_.end());
 
     HighFive::DataSetCreateProps props;
