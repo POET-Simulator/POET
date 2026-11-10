@@ -50,8 +50,6 @@ void XDMFWriter::addIteration(uint32_t iteration, double simTime,
 void XDMFWriter::save() {
   tinyxml2::XMLDocument doc;
   doc.InsertEndChild(doc.NewDeclaration());
-  doc.InsertEndChild(doc.NewComment(
-      " ParaView: In 'Open Data With...', select 'XDMF Reader' (not Xdmf3Reader) "));
 
   tinyxml2::XMLElement *root = doc.NewElement("Xdmf");
   root->SetAttribute("Version", "3.0");
