@@ -67,7 +67,6 @@ To compile POET you need following software to be installed:
 - CMake 3.20+
 - HDF5 C libraries and headers (e.g. `libhdf5-dev`)
 - Eigen3 3.4+ (required by `tug`)
-- *optional*: `libzstd-dev`, `libblosc-dev` (for high-throughput modern HDF5 compression)
 - *optional*: `tinyxml2` (`libtinyxml2-dev`, automatically fetched if absent)
 - *optional*: `doxygen` with `dot` bindings for documentation
 - R language and environment including headers or `-dev` packages
@@ -245,8 +244,6 @@ The following parameters can be passed to `poet`:
 | **`-w, --work-package-size`** | _1..n_ | `32` | Work package size distributed to MPI chemistry workers |
 | **`-P, --progress`** | | `OFF` | Display progress bar during geochemical calculations |
 | **`--snapshot-interval`** | _0..n_ | `0` | Save iteration concentration states every N iterations (`0` = only final state) |
-| **`--compression`** | _deflate \| none \| zstd \| blosc_ | `deflate` | HDF5 output compression algorithm. `zstd` and `blosc` are dynamically available if compiled with their respective development libraries. |
-| **`--compression-level`** | _1..19_ | `3` | Compression level (1–9 for deflate/blosc, 1–19 for zstd) |
 | **`--checkpoint-interval`** | _0..n_ | `0` | Save full-state serialization checkpoint to `<out_dir>/checkpoint_<N>.hdf5` every N iterations (`0` = disabled) |
 | **`--resume`** | _file.hdf5_ | | Resume simulation directly from a saved HDF5 checkpoint archive |
 | **`--dht`** | | `OFF` | Enable Distributed Hash Table (DHT) L1 exact caching |
@@ -277,7 +274,6 @@ By default, POET generates native HDF5 output and XDMF 3.0 metadata:
 - **`<out_dir>/output.xdmf`**: Temporal collection referencing `output.h5` via HyperSlabs. Open
   this file directly in **ParaView** to inspect 1D, 2D, or 3D spatial distributions and
   temporal evolution of chemical and transport species.
-  *(Note: In ParaView's "Open Data With..." dialog, always select **`XDMF Reader`** rather than `Xdmf3 Reader S/T`. ParaView's Xdmf3 implementation contains an upstream bug with temporal HyperSlab arrays).*
 - **`<out_dir>/checkpoint_<k>.hdf5`**: Full-state checkpoint files (when
   `--checkpoint-interval` is enabled) storing all grid, chemistry, and
   transport fields to allow resuming via `--resume`.

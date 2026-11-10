@@ -77,33 +77,6 @@ CommandLineParser::parse(int argc, char **argv, RuntimeParameters &params,
                  "Save output snapshot every N iterations (0 = only final)")
       ->default_val(0);
 
-  std::string comp_str = "deflate";
-  std::vector<std::string> valid_compressions = {"deflate", "none"};
-#ifdef POET_HAVE_ZSTD
-  valid_compressions.push_back("zstd");
-#endif
-#ifdef POET_HAVE_BLOSC
-  valid_compressions.push_back("blosc");
-#endif
-
-  std::string comp_help = "HDF5 compression algorithm. Available: [deflate, none";
-#ifdef POET_HAVE_ZSTD
-  comp_help += ", zstd";
-#endif
-#ifdef POET_HAVE_BLOSC
-  comp_help += ", blosc";
-#endif
-  comp_help += "] (default: deflate)";
-
-  app.add_option("--compression", comp_str, comp_help)
-      ->check(CLI::IsMember(valid_compressions, CLI::ignore_case))
-      ->default_val("deflate");
-
-  app.add_option("--compression-level", params.compression_level,
-                 "Compression level (deflate/blosc: 1-9, zstd: 1-19, default: 3)")
-      ->check(CLI::Range(1, 19))
-      ->default_val(3);
-
   app.add_option("runtime_file", params.runtime_file,
                  "Runtime R script defining the simulation")
       ->required()
@@ -144,25 +117,8 @@ CommandLineParser::parse(int argc, char **argv, RuntimeParameters &params,
     params.out_ext = "qs";
   }
 
-  std::string comp_lower = comp_str;
-  std::transform(comp_lower.begin(), comp_lower.end(), comp_lower.begin(),
-                 [](unsigned char c) { return std::tolower(c); });
-  if (comp_lower == "none") {
-    params.compression_type = CompressionType::NONE;
-  } else if (comp_lower == "deflate") {
-    params.compression_type = CompressionType::DEFLATE;
-  } else if (comp_lower == "zstd") {
-    params.compression_type = CompressionType::ZSTD;
-  } else if (comp_lower == "blosc") {
-    params.compression_type = CompressionType::BLOSC;
-  }
-
   if (rank == 0) {
     MSG("Output format/extension is " + params.out_ext);
-    if (params.out_ext == "h5") {
-      MSG("HDF5 compression is " + comp_lower +
-          " (level " + std::to_string(params.compression_level) + ")");
-    }
     MSG("Work Package Size: " + std::to_string(params.work_package_size));
     MSG("DHT is " + BOOL_PRINT(params.use_dht));
     MSG("AI Surrogate is " + BOOL_PRINT(params.use_ai_surrogate));
